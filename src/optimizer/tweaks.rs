@@ -56,6 +56,9 @@ pub enum Tweak {
     NvFrameGenMax,
     NvTexturePerformance,
     NvVsyncOff,
+    /// Windows 11 convenience settings (Windows > Advanced; never in a preset).
+    TaskbarEndTask,
+    ClassicContextMenu,
     // Privacy (Privacy page only; never in a preset).
     PrivacyAdId,
     PrivacyTailored,
@@ -74,7 +77,7 @@ pub struct Info {
 }
 
 impl Tweak {
-    pub const ALL: [Tweak; 30] = [
+    pub const ALL: [Tweak; 32] = [
         Tweak::GameMode,
         Tweak::GameDvrOff,
         Tweak::NoBackgroundApps,
@@ -98,6 +101,8 @@ impl Tweak {
         Tweak::NvFrameGenMax,
         Tweak::NvTexturePerformance,
         Tweak::NvVsyncOff,
+        Tweak::TaskbarEndTask,
+        Tweak::ClassicContextMenu,
         Tweak::PrivacyAdId,
         Tweak::PrivacyTailored,
         Tweak::PrivacyLanguageList,
@@ -151,7 +156,9 @@ impl Tweak {
             return b.unavailable();
         }
         match self {
-            Tweak::WindowedGames if build < WIN11 => Some("Windows 11 only."),
+            Tweak::WindowedGames | Tweak::ClassicContextMenu if build < WIN11 => Some("Windows 11 only."),
+            // Settings > System > For developers > End task arrived in Windows 11 23H2.
+            Tweak::TaskbarEndTask if build < 22631 => Some("Needs Windows 11 version 23H2 or newer."),
             // Kept only so Revert can undo changes made by older versions.
             Tweak::NoBackgroundApps => Some(
                 "No longer offered: it only worked on Windows 10, which Microsoft stopped supporting. On Windows 11, set background access per app in Settings > Apps > Installed apps.",
@@ -181,6 +188,7 @@ impl Tweak {
     pub fn takes_effect(self) -> Option<&'static str> {
         match self {
             Tweak::WindowedGames => Some("takes effect the next time each game starts"),
+            Tweak::ClassicContextMenu => Some("takes effect after Explorer restarts or you sign out"),
             Tweak::GpuScheduling | Tweak::MemoryIntegrityOff | Tweak::ServiceGrouping | Tweak::MpoOff => {
                 Some("takes effect after a restart")
             }
@@ -220,6 +228,8 @@ impl Tweak {
             Tweak::NvFrameGenMax => "nvidia_frame_gen_max",
             Tweak::NvTexturePerformance => "nvidia_texture_performance",
             Tweak::NvVsyncOff => "nvidia_vsync_off",
+            Tweak::TaskbarEndTask => "taskbar_end_task",
+            Tweak::ClassicContextMenu => "classic_context_menu",
             Tweak::PrivacyAdId => "privacy_ad_id",
             Tweak::PrivacyTailored => "privacy_tailored",
             Tweak::PrivacyLanguageList => "privacy_language_list",
@@ -370,6 +380,18 @@ impl Tweak {
                 "No frame-rate cap at the refresh rate and no VSync delay: the most FPS and the lowest input lag without G-SYNC.",
                 "Tearing (a visible line where two frames meet), most noticeable when FPS is close to the refresh rate.",
             ),
+            Tweak::TaskbarEndTask => (
+                "Add \"End task\" to the taskbar right-click menu",
+                "Right-clicking an app on the taskbar offers End task, which closes it even when it's frozen. The same switch as Settings > System > For developers > End task.",
+                "Close a hung game or launcher in two clicks, without opening Task Manager.",
+                "End task closes the app at once: anything unsaved in it is lost.",
+            ),
+            Tweak::ClassicContextMenu => (
+                "Classic right-click menu",
+                "Right-clicking files, folders and the desktop opens the full Windows 10-style menu straight away, instead of Windows 11's short menu with \"Show more options\".",
+                "Every option, including those other apps add, in one click.",
+                "Looks older and is longer. Takes effect after Explorer restarts or you sign out. A future Windows update may ignore it.",
+            ),
             Tweak::PrivacyAdId => (
                 "Turn off the advertising ID",
                 "Apps can no longer use your advertising ID to tie what you do across apps to personalized ads (Settings > Privacy & security > General).",
@@ -428,6 +450,7 @@ impl Tweak {
                 (r"Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle", 0),
             ],
             // The per-user values the matching switches in Settings write.
+            Tweak::TaskbarEndTask => &[(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 1)],
             Tweak::PrivacyAdId => &[(r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0)],
             Tweak::PrivacyTailored => {
                 &[(r"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0)]
@@ -480,6 +503,7 @@ impl Tweak {
             Tweak::WindowedGames => read_sz(DX_PREFS, DX_GLOBAL).unwrap_or_else(|| "-".into()),
             Tweak::UsbSuspendOff => usb_suspend()?.to_string(),
             Tweak::NvShaderCache => super::nvidia::profile_snapshot()?,
+            Tweak::ClassicContextMenu => if classic_menu::is_on() { "1" } else { "-" }.to_string(),
             Tweak::ServiceGrouping => {
                 read_dword_in(Hive::Machine, SVCHOST_CONTROL, SVCHOST_THRESHOLD).map_or("-".to_string(), |v| v.to_string())
             }
@@ -565,6 +589,11 @@ impl Tweak {
                 Some(s) => super::nvidia::restore_profile(s),
                 None => super::nvidia::apply_profile(),
             },
+            Tweak::ClassicContextMenu => match saved {
+                None | Some("1") => classic_menu::set(true),
+                Some("-") => classic_menu::set(false),
+                Some(_) => Err("Saved value is invalid.".into()),
+            },
             _ => {
                 write_registry(self.hive(), self.registry(), saved)?;
                 if self == Tweak::NoTransparency {
@@ -590,6 +619,7 @@ impl Tweak {
             Tweak::UsbSuspendOff => usb_suspend().is_ok_and(|v| v == 0),
             // The shader cache is only ever raised: a bigger one (or unlimited) already counts.
             Tweak::NvShaderCache => super::nvidia::profile_applied(),
+            Tweak::ClassicContextMenu => classic_menu::is_on(),
             // AtlasOS groups service by service instead (SvcHostSplitDisable); that counts too.
             Tweak::ServiceGrouping => {
                 read_dword_in(Hive::Machine, SVCHOST_CONTROL, SVCHOST_THRESHOLD).is_some_and(|t| u64::from(t) > installed_kb())
@@ -826,6 +856,33 @@ mod overlay {
         match unsafe { f(g) } {
             0 => Ok(()),
             e => Err(format!("Windows refused the power mode change (error {e}).")),
+        }
+    }
+}
+
+/// Windows 11 shows its short context menu through this COM class; an empty per-user InprocServer32
+/// for it makes Explorer fall back to the full classic menu. Deleting the per-user key undoes it.
+mod classic_menu {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+
+    const CLSID: &str = r"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
+
+    pub fn is_on() -> bool {
+        let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!(r"{CLSID}\InprocServer32")) else { return false };
+        k.get_value::<String, _>("").is_ok_and(|v| v.is_empty())
+    }
+
+    pub fn set(on: bool) -> Result<(), String> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if on {
+            let (k, _) = hkcu.create_subkey(format!(r"{CLSID}\InprocServer32")).map_err(|e| e.to_string())?;
+            k.set_value("", &"").map_err(|e| e.to_string())
+        } else {
+            match hkcu.delete_subkey_all(CLSID) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                r => r.map_err(|e| e.to_string()),
+            }
         }
     }
 }

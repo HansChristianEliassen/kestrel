@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.0: End task and classic right-click menu
+Two new switches on the Windows page, under Advanced. Both are reversible like every other setting, and neither is part of a profile.
+- **Add "End task" to the taskbar right-click menu:** right-clicking an app on the taskbar offers End task, which closes it even when it's frozen. The same switch as Settings > System > For developers > End task. Needs Windows 11 23H2 or newer.
+- **Classic right-click menu:** files, folders and the desktop open the full Windows 10-style menu straight away, without "Show more options". Windows 11 only; takes effect after Explorer restarts or you sign out.
+
 ## 0.31.2: Faster DLSS on RTX 20 and 30 cards
 - **"DLSS in Performance mode" now uses Preset E on RTX 20 and 30 cards** instead of Preset K. Preset K is DLSS 4's transformer model: it looks sharper, but on these cards (no FP8 support) it costs 15 to 25% of FPS, more than Performance mode gains. With 0.31.0 a game already on DLSS could get slower: one RTX 2070 SUPER went from 154 to 132 FPS in Call of Duty. Preset E (CNN) is the fastest model on these cards. RTX 40 and 50 cards are unchanged.
 - If you turned the switch on with 0.31, it now shows as changed: switch it off and on again to get Preset E.
