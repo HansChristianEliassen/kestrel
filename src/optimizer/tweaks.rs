@@ -450,7 +450,9 @@ impl Tweak {
                 (r"Software\Microsoft\Windows\CurrentVersion\Search", "BackgroundAppGlobalToggle", 0),
             ],
             // The per-user values the matching switches in Settings write.
-            Tweak::TaskbarEndTask => &[(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 1)],
+            Tweak::TaskbarEndTask => {
+                &[(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 1)]
+            }
             Tweak::PrivacyAdId => &[(r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0)],
             Tweak::PrivacyTailored => {
                 &[(r"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0)]
