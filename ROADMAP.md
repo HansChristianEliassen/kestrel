@@ -22,6 +22,7 @@ Done so far:
 - 0.28 "One NVIDIA gaming profile": one global driver profile instead of per-game settings, the driver's own telemetry blocked in the hosts file with a live check, and rollback to the previous stripped driver.
 
 - 0.32 "End task and classic right-click menu", 0.33 "Desktop shortcut".
+- 0.36 "Which driver caused the hitch": a DPC/interrupt trace (system-logger ETW session) during Measure, matched to the 10 worst frames on the QPC clock, with advice per kind of driver. Learned: a system-logger session gets no kernel image rundown, so drivers are named through `EnumDeviceDrivers` (debug privilege on 24H2+). Limits: KMDF drivers' DPCs show as Wdf01000.sys (as in LatencyMon), and it hasn't yet been run during a real game.
 - 0.35 "Input test": mouse polling rate (Raw Input) and controller report rate (XInput), each with how steady it is. Not yet: PlayStation and Switch controllers without Steam Input (they aren't XInput devices).
 - 0.34 "Know your screen and shaders": HDR and colour, shader cache after driver changes (also in Measure and Driver Optimizer), Xbox mode. Not yet: limited RGB range (Windows doesn't report it; NVIDIA's NvAPI colour control could), and whether a game already has a shader cache (NVIDIA's cache files aren't named per game).
 

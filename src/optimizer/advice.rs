@@ -89,7 +89,8 @@ pub fn verdict(s: &Stats) -> (bool, String) {
 
 /// Looks for causes on this PC (reads settings and runs the health checks; takes a few seconds).
 /// `in_game_mode`: the game is already in the Game Mode list with automatic Game Mode on.
-pub fn advise(exe: &str, build: u32, in_game_mode: bool, stats: &Stats) -> Advice {
+/// `latency`: which drivers held up the processor while measuring (None if that trace couldn't run).
+pub fn advise(exe: &str, build: u32, in_game_mode: bool, stats: &Stats, latency: Option<&super::latency::Report>) -> Advice {
     let bottleneck = limit(stats);
     let mut auto = Vec::new();
     for t in [Tweak::GameMode, Tweak::GameDvrOff, Tweak::WindowedGames, Tweak::PowerMode, Tweak::GpuScheduling, Tweak::NvShaderCache] {
@@ -202,6 +203,10 @@ pub fn advise(exe: &str, build: u32, in_game_mode: bool, stats: &Stats) -> Advic
     let last = super::measure::history(&file).last().map(|(t, _)| *t);
     if let Some((title, text)) = super::shaders::measure_note(last, !verdict(stats).0) {
         manual.insert(0, (title, text, None));
+    }
+    // A driver that stalled the processor during the hitches explains them better than any setting.
+    if let Some((title, text)) = latency.and_then(super::latency::advice) {
+        manual.insert(0, (title, text, Some(("Device Manager", "devmgmt.msc"))));
     }
     // A card that is full or overheating holds the game back whatever else limits it, so these go first.
     if let Some(item) = overheating(stats) {

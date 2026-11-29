@@ -340,7 +340,8 @@ impl App {
         let in_game_mode = self.gamemode.config.auto && self.gamemode.config.games.iter().any(|g| g.file_name() == file);
         self.gaming.measure.start(ctx, move || {
             // The advice is gathered right away, while the game is still open, so it matches what was measured.
-            let result = measure::capture(&file).map(|s| (s, crate::optimizer::advice::advise(&path, build, in_game_mode, &s)));
+            let result = measure::capture(&file)
+                .map(|(s, latency)| (s, crate::optimizer::advice::advise(&path, build, in_game_mode, &s, latency.as_ref())));
             (name, file, result)
         });
     }

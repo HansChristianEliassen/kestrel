@@ -8,6 +8,7 @@ pub mod gaming;
 pub mod hardware;
 pub mod health;
 pub mod input;
+pub mod latency;
 pub mod measure;
 pub mod network;
 pub mod nvidia;

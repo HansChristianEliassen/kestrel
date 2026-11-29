@@ -83,6 +83,41 @@ pub fn stats(csv: &str) -> Option<Stats> {
     })
 }
 
+/// The slowest frames that count as stutter (over twice the median frame time), worst 10 first, as tick ranges
+/// on the QPC clock: from the previous frame's start to half a frame after this one's CPU start (PresentMon's
+/// CPUStartQPC, written with --qpc_time). Empty when the column is missing.
+pub fn hitches(csv: &str, freq: i64) -> Vec<(i64, i64)> {
+    let mut lines = csv.lines();
+    let Some(header) = lines.next() else { return vec![] };
+    let header: Vec<&str> = header.split(',').map(str::trim).collect();
+    let (Some(qpc), Some(ms)) = (header.iter().position(|h| *h == "CPUStartQPC"), header.iter().position(|h| *h == "MsBetweenPresents"))
+    else {
+        return vec![];
+    };
+    let mut rows: Vec<(i64, f64)> = lines
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(',').collect();
+            Some((f.get(qpc)?.trim().parse().ok()?, f.get(ms)?.trim().parse().ok()?))
+        })
+        .filter(|r| r.1 > 0.0)
+        .collect();
+    if rows.len() < 10 {
+        return vec![];
+    }
+    let mut sorted: Vec<f64> = rows.iter().map(|r| r.1).collect();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let median = sorted[sorted.len() / 2];
+    rows.retain(|r| r.1 > 2.0 * median);
+    rows.sort_by(|a, b| b.1.total_cmp(&a.1));
+    rows.truncate(10);
+    rows.into_iter()
+        .map(|(at, ms)| {
+            let len = (ms * freq as f64 / 1000.0) as i64;
+            (at - len, at + len / 2)
+        })
+        .collect()
+}
+
 /// The dedicated graphics card's memory use, from Windows' "GPU Adapter Memory" counters (system-wide, so
 /// apps next to the game count too: what matters is whether the card is full).
 struct Vram {
@@ -220,8 +255,19 @@ fn luid_prefix(high: u32, low: u32) -> String {
 }
 
 /// Records `exe` (file name of a running game) for `SECONDS`. Needs administrator rights (or the Performance Log
-/// Users group), which is how Windows protects the event tracing PresentMon uses.
-pub fn capture(exe: &str) -> Result<Stats, String> {
+/// Users group), which is how Windows protects the event tracing PresentMon uses. Also traces which drivers held
+/// up the processor during the slowest frames (None if that trace couldn't run).
+pub fn capture(exe: &str) -> Result<(Stats, Option<super::latency::Report>), String> {
+    let trace = super::latency::start().ok();
+    let mut freq = 0i64;
+    let _ = unsafe { windows::Win32::System::Performance::QueryPerformanceFrequency(&mut freq) };
+    let result = record(exe);
+    let report = trace.and_then(|t| t.finish(&result.as_ref().map(|(_, csv)| hitches(csv, freq)).unwrap_or_default()));
+    result.map(|(s, _)| (s, report))
+}
+
+/// PresentMon's run: the stats and the raw CSV.
+fn record(exe: &str) -> Result<(Stats, String), String> {
     use std::os::windows::process::CommandExt;
     let tool = presentmon().ok_or("PresentMon isn't installed.")?;
     let csv = data_dir().join("measure.csv");
@@ -231,7 +277,16 @@ pub fn capture(exe: &str) -> Result<Stats, String> {
     let mut child = std::process::Command::new(tool)
         .args(["--process_name", exe, "--output_file"])
         .arg(&csv)
-        .args(["--timed", &secs, "--terminate_after_timed", "--no_console_stats", "--session_name", "Kestrel", "--stop_existing_session"])
+        .args([
+            "--timed",
+            &secs,
+            "--terminate_after_timed",
+            "--no_console_stats",
+            "--qpc_time",
+            "--session_name",
+            "Kestrel",
+            "--stop_existing_session",
+        ])
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -258,7 +313,7 @@ pub fn capture(exe: &str) -> Result<Stats, String> {
     let out = child.wait_with_output().map_err(|e| format!("PresentMon failed: {e}"))?;
     let text = std::fs::read_to_string(&csv).unwrap_or_default();
     let _ = std::fs::remove_file(&csv);
-    stats(&text).map(|s| Stats { vram: peak.zip(vram.map(|v| v.total)), heat, ..s }).ok_or_else(|| {
+    stats(&text).map(|s| (Stats { vram: peak.zip(vram.map(|v| v.total)), heat, ..s }, text.clone())).ok_or_else(|| {
         let err = String::from_utf8_lossy(&out.stderr).to_lowercase() + &String::from_utf8_lossy(&out.stdout).to_lowercase();
         if err.contains("access denied") {
             "Measuring needs administrator rights (Settings > Restart as administrator).".to_string()
@@ -426,5 +481,24 @@ mod tests {
         let used = v.sample().expect("no sample for the card");
         eprintln!("{} : {used} of {} bytes", v.card, v.total);
         assert!(used > 0 && used <= v.total + (1 << 30));
+    }
+
+    #[test]
+    fn hitches_are_the_slowest_stutter_frames_on_the_qpc_clock() {
+        // 1000 ticks per ms; frames every 10 ms, two of them slow.
+        let mut csv = String::from("Application,CPUStartQPC,MsBetweenPresents\n");
+        for i in 0..20i64 {
+            let ms = match i {
+                5 => 40.0,
+                12 => 25.0,
+                _ => 10.0,
+            };
+            csv.push_str(&format!("game.exe,{},{ms}\n", 1_000_000 + i * 10_000));
+        }
+        assert_eq!(
+            super::hitches(&csv, 1_000_000),
+            vec![(1_050_000 - 40_000, 1_050_000 + 20_000), (1_120_000 - 25_000, 1_120_000 + 12_500)]
+        );
+        assert!(super::hitches("Application,MsBetweenPresents\n", 1_000_000).is_empty());
     }
 }

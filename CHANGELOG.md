@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.0: Which driver caused the hitch
+**Measure now looks for drivers that hold up the processor.** While it records your game, Kestrel also runs a kernel trace of driver routines (DPCs and interrupts, the data LatencyMon reads). While a driver routine runs, nothing else can use that processor core, the game included. Kestrel matches the long ones to your game's 10 worst hitches by time.
+- **When a driver ran long during at least two hitches**, the first piece of advice names it ("A driver held up the processor during 3 of the 10 worst hitches"), says how long it ran, and says what usually helps for that kind of driver: graphics, network or Wi-Fi, audio, power management (ACPI), storage, or USB and input. A button opens Device Manager.
+- **A driver that ran 2 ms or more** without lining up with the worst hitches is mentioned too, as a possible cause.
+- Nothing changes: the trace only reads, runs for the 60 seconds of the measurement, and needs administrator rights like Measure itself. It uses its own trace session, so it doesn't interrupt other tools' traces.
+- PresentMon now records each frame's time on the same clock as the trace (`--qpc_time`).
+
 ## 0.35.0: Input test
 **Controller & input > Input test** measures what your mouse and controller send to Windows. Click a Test button and move the mouse or the sticks for 5 seconds. Read-only: nothing is changed.
 - **Mouse polling rate:** how many movement reports per second reach Windows (125, 500, 1000 Hz and up), and how steady the rate is while you move. Kestrel explains what the number means:
