@@ -645,6 +645,8 @@ pub fn app_setting(exe: &str, id: u32) -> Result<Option<u32>, String> {
 }
 
 thread_local! {
+    // Already const; clippy 1.100 still flags it.
+    #[allow(clippy::missing_const_for_thread_local)]
     static READER: std::cell::RefCell<Option<(std::time::Instant, std::rc::Rc<Drs>)>> = const { std::cell::RefCell::new(None) };
 }
 

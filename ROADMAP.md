@@ -21,12 +21,40 @@ Done so far:
 - 0.28.1 "Safer driver installs": a visible install window, Kestrel closing itself first, and recovery from interrupted installs.
 - 0.28 "One NVIDIA gaming profile": one global driver profile instead of per-game settings, the driver's own telemetry blocked in the hosts file with a live check, and rollback to the previous stripped driver.
 
-Next releases:
-- 0.28 "Input test": mouse polling rate (Raw Input events per second while moving the mouse, and how steady they are) and controller packet rate (XInput) on Controller & input. Read-only.
-- 0.29 "More games": game-settings presets for Counter-Strike 2 and Cyberpunk 2077 (one calibration run each), RDR2 DLSS values once verified.
-- 0.30 "AMD": the same per-game switches for AMD cards through ADLX (Anti-Lag, Radeon Chill off) and AMD's shader cache.
+- 0.32 "End task and classic right-click menu", 0.33 "Desktop shortcut".
+- 0.34 "Know your screen and shaders": HDR and colour, shader cache after driver changes (also in Measure and Driver Optimizer), Xbox mode. Not yet: limited RGB range (Windows doesn't report it; NVIDIA's NvAPI colour control could), and whether a game already has a shader cache (NVIDIA's cache files aren't named per game).
+
+## Next releases (research, 29 November 2026)
+What's still missing after 0.33, from the November 2026 tools and what changed in Windows and the GPU drivers this year. Same rules as always: opt-in, reversible, Windows' or the driver's own APIs, nothing that can break games or anti-cheat.
+
+| # | Feature | What it does | Why | Effort |
+|---|---|---|---|---|
+| 1 | **AMD through ADLX** | Anti-Lag (and Anti-Lag levels), Radeon Chill off, Boost and AMD's shader cache, as one reversible AMD gaming profile like NVIDIA's | AMD is about 19% of the Steam survey and gets almost nothing from the GPU page. ADLX is AMD's supported API and ships with the driver; it documents that Anti-Lag turns Chill off and restores it afterwards. The older ADL calls don't stay in sync with Radeon Software, so ADLX only | L |
+| 2 | **Xbox mode check** | On PCs with 8–16 GB where Measure or Memory in use shows pressure, point to Settings > Gaming > Full screen experience; a switch only if it's a plain per-user setting | Rolling out to desktops and laptops since April 2026 (24H2 26100.8328, 25H2 26200.8328). It skips the Explorer shell; Microsoft says it frees about 2 GB. Windows' own version of what boosters promise | S |
+| 3 | **Shader stutter after driver updates** | After a driver install, say the shader cache was cleared and first launches will stutter; flag a Measure run made right after a driver change; per game, show whether a shader cache exists yet | The most-discussed stutter of 2026 (SCSKiller, NVIDIA's Auto Shader Compilation beta, Microsoft's Advanced Shader Delivery). Kestrel doesn't compile shaders itself: that needs per-engine parsing, and the Windows and NVIDIA versions are arriving | S–M |
+| 4 | **Input test** | Mouse polling rate (Raw Input events per second while moving, and how steady they are) and controller packet rate (XInput) on Controller & input | The thinnest page; read-only, no driver. HD OPTI has a tester | M |
+| 5 | **Stutter cause finder** (research first) | A kernel DPC/ISR trace (ETW) during Measure, matched to frame-time spikes: "your Wi-Fi driver ran 4 ms during your 3 worst hitches" | LatencyMon is the community default but is criticised for misleading totals; xperf/ETW is the recommended way. No gaming tool ties hitches to a driver. Needs admin | L |
+| 6 | **HDR and colour checks** | HDR on without a calibration profile (link to Microsoft's Windows HDR Calibration app), 8-bit output on a 10-bit display, limited RGB range | Read-only, through DisplayConfig, next to the VRR and Auto HDR status. "HDR looks washed out" is a top complaint | S–M |
+| 7 | **Export and import my setup** | Save which Kestrel settings and profiles are on; after a reinstall or on a new PC, reapply them through the usual review list | Winhance has it, and gamers reinstall often. Builds on backup.txt and the Set up this PC review | S–M |
+| 8 | **More games** | Presets for Counter-Strike 2 and Cyberpunk 2077 (one calibration run each), RDR2 DLSS values once verified | Planned earlier; each game ships on its own | M each |
+| 9 | **Handheld awareness** | Detect ROG Ally / Ally X and Legion Go, leave power limits to Armoury Crate SE or Legion Space, and adapt profiles to playing on battery | A growing group. TDP tools write CPU registers, so Kestrel doesn't | S |
+
+Proposed order:
+- **0.34 "Know your screen and shaders":** 2, 3 and 6 (small, read-only or Windows' own switch).
+- **0.35 "AMD":** 1.
+- **0.36 "Input and stutter":** 4, then 5 once the ETW trace is researched.
+- 7, 8 and 9 when they fit.
+
+Outside the code, still the biggest barrier to new users: **code-sign the exe** and **publish to winget** (open since 0.14).
+
+Needs your decision:
+- **Per-game server ping** needs network access to game servers, against the "no new network access" rule.
+- **Shader precompiling (SCSKiller-style):** suggested skip, see 3.
+
+Sources: [ADLX Anti-Lag](https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dantilag), [ADLX Anti-Lag levels](https://gpuopen.com/manuals/adlx/adlx-_d_o_x__i_a_d_l_x3_d_anti_lag1), [AMD on ADL vs ADLX](https://community.amd.com:443/t5/gpu-developer-tools/working-with-antilag-feature-via-adl/td-p/595098) · [Xbox mode on PCs (Windows blog)](https://blogs.windows.com/windowsexperience/2026/04/30/windows-11-pc-gamers-xbox-mode-rolls-out-and-rog-xbox-ally-updates-include-auto-sr-preview/) · [SCSKiller test (TechSpot)](https://www.techspot.com/review/3189-fix-shader-compilation-stutter/), [its limits (XenoSpectrum)](https://xenospectrum.com/en/scskiller-shader-stutter-precompile-limits/), [NVIDIA Auto Shader Compilation](https://www.nvidia.com/en-us/geforce/news/nvidia-app-dlss-4-5-dynamic-multi-frame-generation-available-now/), [Advanced Shader Delivery](https://techspot.com/news/112755-microsoft-rolls-out-shader-stutter-fix-xbox-app.html) · [LatencyMon vs xperf (mastercomfig)](https://www.github.com/mastercomfig/mastercomfig/issues/730), [LatencyMon technical notes](https://www.resplendence.com/latencymon_technical) · [HDR on Windows (Digital Trends)](https://www.digitaltrends.com/computing/why-hdr-looks-terrible-in-windows/) · [Winhance (Windows Central)](https://www.windowscentral.com/software-apps/i-tried-winhance-to-debloat-and-optimize-my-windows-11-pc) · [ROG Xbox Ally game profiles (Microsoft)](https://developer.microsoft.com/en-us/games/articles/2026/05/improving-default-game-profile-support/), [Armoury Crate SE (Tom's Hardware)](https://www.tomshardware.com/video-games/handheld-gaming/asus-adds-separate-e-core-and-p-core-power-management-to-the-z2-extreme-powered-rog-xbox-ally-x-major-armory-crate-se-update-released-for-all-of-its-gaming-handhelds) · [Steam survey July 2026 (PCGamesN)](https://www.pcgamesn.com/steam/hardware-survey-july-2026-gpus)
+
+## Earlier plan (still open)
 - Driver Optimizer follow-ups: laptop (notebook) packages tested on a laptop, Windows 10's older tar (falls back to 7-Zip when installed), and whether the NVIDIA Display Container can start on demand while the classic Control Panel keeps working (needs an administrator test).
-- Research first: per-game server ping on the Network page; a DPC latency check in Tools.
 - Skipped from HD OPTI: controller overclocking (hidusbf), forced MSI mode, NIC tuning, USB port check.
 
 ## Custom-OS parity plan (from the KernelOS/xOS teardown, November 2026)

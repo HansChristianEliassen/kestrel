@@ -93,7 +93,10 @@ impl App {
         d.gpu = None;
         d.kept_now = None;
         d.outcome = Some(match p.code {
-            Some(0) => Ok(format!("NVIDIA's installer finished: driver {}.", p.version)),
+            Some(0) => Ok(format!(
+                "NVIDIA's installer finished: driver {}. Games build their shaders again on a new driver, so expect longer first loads and some stutter in each game's first minutes.",
+                p.version
+            )),
             Some(c) => Err(format!("NVIDIA's installer ended with code {c}. The results below show what changed.")),
             None => Err("The install was interrupted (for example by a restart) before NVIDIA's installer finished. The results below show what's installed now; if the driver is missing, install it again below.".into()),
         });

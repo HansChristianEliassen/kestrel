@@ -64,9 +64,63 @@ pub fn run() -> Vec<Check> {
         graphics_features(),
         memory_integrity(),
         restart_pending(),
+        super::display::check(),
+        super::shaders::check(),
     ];
+    checks.extend(xbox_mode());
     checks.extend(super::hardware::checks(smbios_table().as_deref(), &cpu));
     checks
+}
+
+/// Whether this Windows build has Xbox mode (Settings > Gaming > Xbox mode, formerly Full screen experience):
+/// 24H2 and 25H2 from update 8328, 26H1 from 2179, and later builds.
+fn xbox_mode_build(build: u32, ubr: u32) -> bool {
+    match build {
+        26100 | 26200 => ubr >= 8328,
+        28000 => ubr >= 2179,
+        b => b > 26200 && b != 28000,
+    }
+}
+
+/// Xbox mode replaces the desktop with the Xbox app while you play, so Explorer and its background apps don't
+/// load. Worth it on PCs short of memory. Only shown on builds that have it; Kestrel doesn't change it.
+fn xbox_mode() -> Option<Check> {
+    let cv = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion").ok()?;
+    let build = cv.get_value::<String, _>("CurrentBuildNumber").ok()?.trim().parse().ok()?;
+    if !xbox_mode_build(build, cv.get_value::<u32, _>("UBR").unwrap_or(0)) {
+        return None;
+    }
+    // The home app Settings saves when Xbox mode is on (per user).
+    let on = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\GamingConfiguration")
+        .and_then(|k| k.get_value::<String, _>("GamingHomeApp"))
+        .is_ok_and(|app| app.contains("GamingApp"));
+    let total_gb = {
+        use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut m = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        if unsafe { GlobalMemoryStatusEx(&mut m) }.is_err() {
+            return None;
+        }
+        // Rounded up: 16 GB of modules shows as about 15.8 GB.
+        m.ullTotalPhys.div_ceil(1 << 30)
+    };
+    let (detail, attention) = xbox_mode_text(on, total_gb);
+    Some(check("Xbox mode", detail, attention, Some(("Xbox mode settings", "ms-settings:gaming-fullscreen"))))
+}
+
+fn xbox_mode_text(on: bool, total_gb: u64) -> (String, bool) {
+    const WHAT: &str = "It swaps the desktop for a full-screen Xbox app while you play, so Explorer and the apps around it don't load; Microsoft says that frees about 2 GB of memory. Win+F11 switches in and out.";
+    if on {
+        return (format!("On. {WHAT}"), false);
+    }
+    match total_gb {
+        0..=12 => (
+            format!("Off. With {total_gb} GB of memory, games can run short while Windows and other apps hold their share. {WHAT} It may not be offered in every country yet."),
+            true,
+        ),
+        13..=16 => (format!("Off. {WHAT} With {total_gb} GB it helps in the most demanding games. It may not be offered in every country yet."), false),
+        _ => (format!("Off. {WHAT} With {total_gb} GB of memory it isn't needed for performance."), false),
+    }
 }
 
 /// "M-D-YYYY" (the display-driver registry format) as (year, month).
@@ -684,7 +738,30 @@ mod tests {
         assert!(!super::is_hdd('Z', &d));
     }
 
-    use super::{parse_driver_date, parse_memory};
+    use super::{parse_driver_date, parse_memory, xbox_mode_build, xbox_mode_text};
+
+    #[test]
+    #[ignore = "reads this PC's settings"]
+    fn live_xbox_mode_and_shaders() {
+        for c in super::xbox_mode().into_iter().chain([crate::optimizer::shaders::check()]) {
+            eprintln!("{}: {} (attention {})", c.title, c.detail, c.attention);
+        }
+    }
+
+    #[test]
+    fn xbox_mode_builds() {
+        assert!(xbox_mode_build(26200, 10075) && xbox_mode_build(26100, 8328) && xbox_mode_build(28000, 2179));
+        assert!(!xbox_mode_build(26200, 8000) && !xbox_mode_build(28000, 2000) && !xbox_mode_build(22631, 9999));
+        assert!(xbox_mode_build(26220, 0));
+    }
+
+    #[test]
+    fn xbox_mode_advice_by_memory() {
+        assert!(xbox_mode_text(false, 8).1);
+        assert!(!xbox_mode_text(false, 16).1 && xbox_mode_text(false, 16).0.contains("most demanding"));
+        assert!(xbox_mode_text(false, 32).0.contains("isn't needed"));
+        assert!(xbox_mode_text(true, 8).0.starts_with("On.") && !xbox_mode_text(true, 8).1);
+    }
 
     #[test]
     #[ignore = "reads this PC's hardware"]

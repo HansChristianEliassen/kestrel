@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.34.0: Know your screen and shaders
+Three new checks. All are read-only: Kestrel reports and links to the right place, and changes nothing.
+- **HDR and colour (GPU page and Health):** for each screen, whether HDR is on, the colour depth and how colour is sent.
+  - **HDR without calibration:** Windows guesses the screen's brightness, which often makes HDR look washed out or clips highlights. Kestrel links to Microsoft's free Windows HDR Calibration app.
+  - **Colour sent at reduced resolution (YCbCr 4:2:2 or 4:2:0):** text and thin lines look blurry. This usually means the cable or port can't carry the resolution and refresh rate in full.
+  - **HDR at 8-bit:** can show banding.
+
+  Kestrel reads HDR separately from wide colour (Auto Color Management), so a screen without HDR isn't reported as having it. Limited RGB range isn't checked yet, because Windows doesn't report it.
+- **Shader cache (GPU page and Health):** Kestrel now notices when the graphics driver changes. A new driver starts with an empty shader cache, so every game builds its shaders again: longer first loads and stutter in the first minutes. That looks like a problem but isn't, and it goes away as you play.
+  - **Measure:** when a game's first measurement after a driver change stutters, the first piece of advice says so: play 10 to 15 minutes and measure again before changing anything.
+  - **Driver Optimizer:** a finished install says the same.
+  - Kestrel remembers the driver versions it has seen in `drivers-seen.txt`.
+- **Xbox mode (Health):** on Windows builds that have it, Kestrel says whether Xbox mode is on and links to its Settings page. It swaps the desktop for a full-screen Xbox app while you play, and Microsoft says that frees about 2 GB of memory. It's flagged on PCs with 12 GB or less, suggested for the most demanding games at 16 GB, and marked not needed above that. Kestrel doesn't turn it on: it's Windows' own setting, and it isn't offered in every country yet.
+
 ## 0.33.0: Desktop shortcut
 - **New switch in Settings > Window: Desktop shortcut.** It puts a Kestrel shortcut on your desktop; turning it off removes it. Off by default, and no administrator rights needed.
 - **The shortcut stays current after updates.** Each time Kestrel starts, it points an existing shortcut at this copy of Kestrel and its current icon, so it keeps working after an update or after you move `kestrel.exe`. If you delete the shortcut yourself, Kestrel doesn't put it back.

@@ -197,6 +197,12 @@ pub fn advise(exe: &str, build: u32, in_game_mode: bool, stats: &Stats) -> Advic
         }
     }
     manual.splice(0..0, first);
+    // Right after a driver update the first run stutters while shaders compile; say so before any other advice.
+    // Measurements are saved under the game's file name, not its full path.
+    let last = super::measure::history(&file).last().map(|(t, _)| *t);
+    if let Some((title, text)) = super::shaders::measure_note(last, !verdict(stats).0) {
+        manual.insert(0, (title, text, None));
+    }
     // A card that is full or overheating holds the game back whatever else limits it, so these go first.
     if let Some(item) = overheating(stats) {
         manual.insert(0, item);
@@ -242,7 +248,8 @@ fn overheating(s: &Stats) -> Option<(String, String, Link)> {
 
 /// Health findings that can cost frame rate or cause stutter (not the network or security status).
 fn wanted(c: &Check) -> bool {
-    c.attention && !matches!(c.title, "Network connection" | "Memory integrity (Core isolation)")
+    // HDR and colour findings affect the picture, not the frame rate.
+    c.attention && !matches!(c.title, "Network connection" | "Memory integrity (Core isolation)" | "HDR and colour")
 }
 
 #[cfg(test)]

@@ -29,7 +29,9 @@ impl App {
                 "Resizable BAR",
                 "Hardware-accelerated GPU scheduling",
                 "Variable refresh rate and Auto HDR",
+                "HDR and colour",
                 "Display refresh rate",
+                "Shader cache",
                 "Overlays and other optimizers",
             ]),
         );
