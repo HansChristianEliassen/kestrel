@@ -689,7 +689,9 @@ impl App {
                     ui.horizontal(|ui| {
                         let name = path.file_name().map_or_else(|| path.to_string_lossy(), |n| n.to_string_lossy());
                         let text = RichText::new(name).color(TEXT);
-                        cell(ui, (ui.available_width() - 360.0).max(120.0), false, |ui| {
+                        // The other columns (120 + 80 + 140) and the three gaps between the four; any more and each
+                        // row widens the group, which pushes every following row further right.
+                        cell(ui, (ui.available_width() - 340.0 - 3.0 * S2).max(120.0), false, |ui| {
                             ui.add(Label::new(if *is_dir { text.strong() } else { text }).truncate()).on_hover_text(path.to_string_lossy());
                         });
                         // Share of the largest entry, so the biggest space users stand out.

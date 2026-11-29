@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.37.1: Disk usage fix
+- **Clean up & health > Disk usage lines up again.** Each row was a few pixels wider than the list, so the bars, sizes and buttons crept further right with every row. They now form straight columns.
+
 ## 0.37.0: Your setup in a file
 - **Settings > Export my setup:** saves your Kestrel setup to a text file you pick. It covers which settings are on (Windows, GPU and NVIDIA, privacy, network and input switches), the services and startup apps Kestrel turned off, and your Game Mode setup (profiles, games, apps to quiet or close). Useful after reinstalling Windows or on a new PC. The file holds no original values from this PC; those stay in its own backup.
 - **Settings > Import a setup:** reads such a file and lists only what's different on this PC, each with a tick box, before anything changes. Untick what you don't want, then Apply. Everything goes through the same reversible paths as the rest of Kestrel, so Restore everything still puts it all back.
