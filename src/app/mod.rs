@@ -112,6 +112,8 @@ impl App {
         };
         // This launch is the new version (or the update was never installed): the previous exe is no longer needed.
         update::clean_up();
+        // After an update or a move, an existing desktop shortcut is pointed at this exe (off the UI thread).
+        std::thread::spawn(startup::shortcut::refresh);
         if build < 22000 {
             app.show_error(
                 "Windows 11 required",
@@ -500,6 +502,7 @@ impl App {
                 self.history = read_history();
                 self.about = health::system_summary();
                 self.startup.self_start = startup::autostart::is_enabled();
+                self.startup.desktop_shortcut = startup::shortcut::is_enabled();
             }
             _ => {}
         }

@@ -1,5 +1,6 @@
 pub mod autostart;
 pub mod manager;
+pub mod shortcut;
 mod tasks;
 
 pub use manager::{exe_name, list, restore_all, set_enabled, StartupEntry};

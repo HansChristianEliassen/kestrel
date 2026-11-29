@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0: Desktop shortcut
+- **New switch in Settings > Window: Desktop shortcut.** It puts a Kestrel shortcut on your desktop; turning it off removes it. Off by default, and no administrator rights needed.
+- **The shortcut stays current after updates.** Each time Kestrel starts, it points an existing shortcut at this copy of Kestrel and its current icon, so it keeps working after an update or after you move `kestrel.exe`. If you delete the shortcut yourself, Kestrel doesn't put it back.
+
 ## 0.32.0: End task and classic right-click menu
 Two new switches on the Windows page, under Advanced. Both are reversible like every other setting, and neither is part of a profile.
 - **Add "End task" to the taskbar right-click menu:** right-clicking an app on the taskbar offers End task, which closes it even when it's frozen. The same switch as Settings > System > For developers > End task. Needs Windows 11 23H2 or newer.

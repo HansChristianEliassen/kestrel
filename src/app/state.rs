@@ -298,6 +298,8 @@ pub struct StartupState {
     pub by_memory: bool,
     /// Kestrel itself starts with Windows (read when Settings opens).
     pub self_start: bool,
+    /// Kestrel's shortcut is on the desktop (read when Settings opens).
+    pub desktop_shortcut: bool,
     pub entries: Vec<StartupEntry>,
     pub load: Job<Vec<StartupEntry>>,
     /// (entry index, result) of a switch in progress; Task Scheduler can take a moment.

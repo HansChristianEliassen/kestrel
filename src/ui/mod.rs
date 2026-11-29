@@ -1361,6 +1361,7 @@ impl App {
         let cfg = &mut self.gamemode.config;
         let mut save = false;
         let mut start_changed = false;
+        let mut shortcut_changed = false;
         group(ui, |ui| {
             let note = if cfg.auto {
                 "Closing the window keeps Kestrel in the notification area, so automatic Game Mode keeps working. Click the icon to reopen it (Windows may hide it under ^ in the taskbar corner); its menu has Exit."
@@ -1374,9 +1375,20 @@ impl App {
             setting_row(ui, 1, RichText::new("Start with Windows").color(TEXT), note, |ui| {
                 start_changed = toggle(ui, &mut self.startup.self_start).changed();
             });
+            let note = "Puts a Kestrel shortcut on your desktop. Kestrel keeps it pointing at the current version after each update; delete it and it stays gone.";
+            setting_row(ui, 2, RichText::new("Desktop shortcut").color(TEXT), note, |ui| {
+                shortcut_changed = toggle(ui, &mut self.startup.desktop_shortcut).changed();
+            });
         });
         ui.add_space(S2);
-        caption(ui, "Both are off by default. Kestrel uses no CPU while it waits in the tray.");
+        caption(ui, "All three are off by default. Kestrel uses no CPU while it waits in the tray.");
+        if shortcut_changed {
+            let on = self.startup.desktop_shortcut;
+            if let Err(e) = crate::startup::shortcut::set(on) {
+                self.startup.desktop_shortcut = !on;
+                self.show_error("Desktop shortcut", e);
+            }
+        }
         if start_changed {
             let on = self.startup.self_start;
             match crate::startup::autostart::set(on) {
