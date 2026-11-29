@@ -629,8 +629,17 @@ impl Tweak {
             }
             // A Delivery Optimization policy wins over the Settings switch; peering off there counts too.
             Tweak::DeliveryUploadOff => {
+                let (key, value, target) = self.registry()[0];
                 matches!(read_dword_in(Hive::Machine, DO_POLICY, "DODownloadMode"), Some(0 | 99 | 100))
-                    || self.registry().iter().all(|(k, v, t)| read_dword_in(self.hive(), k, v) == Some(*t))
+                    || match root(self.hive()).open_subkey(key) {
+                        Ok(k) => k.get_value::<u32, _>(value).ok() == Some(target),
+                        // Only administrators may read the Network Service account's settings. Without that, Kestrel's
+                        // own record says it: it turned this off and hasn't put it back.
+                        // shortcut: a change made in Windows Settings shows only as administrator; a status
+                        // service would be needed to read it otherwise.
+                        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => self.has_backup(),
+                        Err(_) => false,
+                    }
             }
             _ => self.registry().iter().all(|(k, v, t)| read_dword_in(self.hive(), k, v) == Some(*t)),
         }

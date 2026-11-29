@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.2: Update sharing switch fix
+- **"Stop sharing updates with other PCs" showed Off without administrator rights, even when it was on.** Windows keeps this setting in the Network Service account, which only administrators may read, and Kestrel took "access denied" for "not set". Now, when Windows won't let it look, Kestrel goes by its own record: if it turned sharing off and hasn't put it back, the switch shows On. As administrator, Kestrel reads the real value as before.
+- The same fix stops profiles and Set up this PC from offering the setting again, and Export my setup now includes it.
+- A change made in Windows Settings itself still shows only when Kestrel runs as administrator.
+
 ## 0.37.1: Disk usage fix
 - **Clean up & health > Disk usage lines up again.** Each row was a few pixels wider than the list, so the bars, sizes and buttons crept further right with every row. They now form straight columns.
 
