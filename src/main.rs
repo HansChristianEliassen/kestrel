@@ -8,6 +8,7 @@ mod logo;
 mod nvdriver;
 mod optimizer;
 mod services;
+mod setup;
 mod startup;
 mod system;
 mod ui;

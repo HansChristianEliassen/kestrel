@@ -12,6 +12,7 @@ mod pages;
 mod privacy;
 mod profiles;
 mod services;
+mod setup;
 mod updates;
 mod upgrades;
 
@@ -1436,6 +1437,7 @@ impl App {
         if point {
             self.start_restore_point(ui.ctx());
         }
+        self.setup_section(ui, admin);
 
         let mut reload = false;
         section(ui, "Activity", |ui| {

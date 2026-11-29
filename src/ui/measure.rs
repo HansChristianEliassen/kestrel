@@ -45,7 +45,7 @@ impl App {
             let elapsed = started.elapsed().as_secs();
             ctx.request_repaint_after(Duration::from_secs(1));
             let text = if elapsed < measure::COUNTDOWN {
-                format!("Measuring starts in {} seconds. Switch to {what} now and play normally.", measure::COUNTDOWN - elapsed)
+                format!("Measuring starts in {} seconds. Switch to {what} now and play normally; a sound plays when it starts and when it ends.", measure::COUNTDOWN - elapsed)
             } else {
                 let left = u64::from(measure::SECONDS).saturating_sub(elapsed - measure::COUNTDOWN);
                 format!("Measuring {what}: {left} seconds left. Keep playing normally; Kestrel can stay in the background.")
@@ -90,7 +90,7 @@ impl App {
                 1,
                 RichText::new("Measure while you play").color(TEXT),
                 &format!(
-                    "After you click Measure, you have {} seconds to switch back to the game. Then play normally for {} seconds.",
+                    "After you click Measure, you have {} seconds to switch back to the game. Then play normally for {} seconds; a sound marks the start and the end.",
                     measure::COUNTDOWN,
                     measure::SECONDS
                 ),

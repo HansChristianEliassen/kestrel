@@ -36,6 +36,7 @@ pub struct App {
     pub(crate) sidebar_collapsed: bool,
     pub(crate) net: NetTestState,
     pub(crate) input: InputTestState,
+    pub(crate) setup: SetupState,
     pub(crate) gpu_tab: GpuTab,
     pub(crate) driver: DriverState,
     pub(crate) gaming: GamingState,
@@ -90,6 +91,7 @@ impl App {
             sidebar_collapsed: false,
             net: NetTestState::default(),
             input: InputTestState::default(),
+            setup: SetupState::default(),
             gpu_tab: GpuTab::default(),
             driver: DriverState::default(),
             clean: CleanTestState { active: crate::cleantest::active_counts(), ..Default::default() },
@@ -341,9 +343,14 @@ impl App {
         self.gaming.measure.start(ctx, move || {
             // Time to switch back to the game; the switch itself would otherwise show up as the worst frames.
             std::thread::sleep(std::time::Duration::from_secs(measure::COUNTDOWN));
+            // Sounds, because the countdown can't be seen from inside the game.
+            use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+            use windows::Win32::UI::WindowsAndMessaging::{MB_ICONASTERISK, MB_OK};
+            let _ = unsafe { MessageBeep(MB_OK) };
             // The advice is gathered right away, while the game is still open, so it matches what was measured.
             let result = measure::capture(&file)
                 .map(|(s, latency)| (s, crate::optimizer::advice::advise(&path, build, in_game_mode, &s, latency.as_ref())));
+            let _ = unsafe { MessageBeep(MB_ICONASTERISK) };
             (name, file, result)
         });
     }
@@ -1024,6 +1031,24 @@ impl App {
         }
         if let Some(r) = self.net.job.poll() {
             self.net.last = Some(r);
+        }
+        match self.setup.job.poll() {
+            Some(SetupDone::Exported(Ok(path))) => self.show_notice(
+                "Setup exported",
+                format!("Saved to {path}. Import it in Settings on another PC or after reinstalling Windows."),
+            ),
+            Some(SetupDone::Exported(Err(e)) | SetupDone::Review(Err(e))) => self.show_error("Setup", e),
+            Some(SetupDone::Review(Ok(items))) if items.is_empty() => {
+                self.show_notice("Import a setup", "Everything in this file is already set up on this PC.")
+            }
+            Some(SetupDone::Review(Ok(items))) => self.setup.review = Some(items),
+            Some(SetupDone::Applied(lines)) => {
+                // Reload, or the copy in memory would be saved over the imported Game Mode setup.
+                self.gamemode.config = crate::gamemode::Config::load();
+                self.refresh_gaming(ctx);
+                self.show_notice("Setup imported", lines.join("\n"));
+            }
+            None => {}
         }
         match self.input.job.poll() {
             Some((true, r)) => self.input.mouse = Some(r),

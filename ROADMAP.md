@@ -22,6 +22,7 @@ Done so far:
 - 0.28 "One NVIDIA gaming profile": one global driver profile instead of per-game settings, the driver's own telemetry blocked in the hosts file with a live check, and rollback to the previous stripped driver.
 
 - 0.32 "End task and classic right-click menu", 0.33 "Desktop shortcut".
+- 0.37 "Your setup in a file": Export my setup and Import a setup (Settings), with a review list of only what differs on the new PC; sounds when Measure starts and stops recording. Not in the file: per-game switches and game-settings presets (tied to each game's install path).
 - 0.36 "Which driver caused the hitch": a DPC/interrupt trace (system-logger ETW session) during Measure, matched to the 10 worst frames on the QPC clock, with advice per kind of driver. Learned: a system-logger session gets no kernel image rundown, so drivers are named through `EnumDeviceDrivers` (debug privilege on 24H2+). Limits: KMDF drivers' DPCs show as Wdf01000.sys (as in LatencyMon), and it hasn't yet been run during a real game.
 - 0.35 "Input test": mouse polling rate (Raw Input) and controller report rate (XInput), each with how steady it is. Not yet: PlayStation and Switch controllers without Steam Input (they aren't XInput devices).
 - 0.34 "Know your screen and shaders": HDR and colour, shader cache after driver changes (also in Measure and Driver Optimizer), Xbox mode. Not yet: limited RGB range (Windows doesn't report it; NVIDIA's NvAPI colour control could), and whether a game already has a shader cache (NVIDIA's cache files aren't named per game).
@@ -39,15 +40,14 @@ What's still missing after 0.33, from the November 2026 tools and what changed i
 | 6 | **HDR and colour checks** | HDR on without a calibration profile (link to Microsoft's Windows HDR Calibration app), 8-bit output on a 10-bit display, limited RGB range | Read-only, through DisplayConfig, next to the VRR and Auto HDR status. "HDR looks washed out" is a top complaint | S–M |
 | 7 | **Export and import my setup** | Save which Kestrel settings and profiles are on; after a reinstall or on a new PC, reapply them through the usual review list | Winhance has it, and gamers reinstall often. Builds on backup.txt and the Set up this PC review | S–M |
 | 8 | **More games** | Presets for Counter-Strike 2 and Cyberpunk 2077 (one calibration run each), RDR2 DLSS values once verified | Planned earlier; each game ships on its own | M each |
-| 9 | **Handheld awareness** | Detect ROG Ally / Ally X and Legion Go, leave power limits to Armoury Crate SE or Legion Space, and adapt profiles to playing on battery | A growing group. TDP tools write CPU registers, so Kestrel doesn't | S |
 
 Proposed order:
 - **0.34 "Know your screen and shaders":** 2, 3 and 6 (small, read-only or Windows' own switch).
-- **0.35 "AMD":** 1.
+- **AMD:** 1, on hold until there is an AMD card to test on.
 - **0.36 "Input and stutter":** 4, then 5 once the ETW trace is researched.
-- 7, 8 and 9 when they fit.
+- 7 shipped in 0.37; 8 when it fits. Handheld awareness was dropped (no handheld to test on, and not needed).
 
-Outside the code, still the biggest barrier to new users: **code-sign the exe** and **publish to winget** (open since 0.14).
+Outside the code: **publish to winget** (open since 0.14). Code signing is on hold for now.
 
 Needs your decision:
 - **Per-game server ping** needs network access to game servers, against the "no new network access" rule.

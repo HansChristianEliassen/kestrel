@@ -617,6 +617,20 @@ pub struct ProfileState {
     pub applied: bool,
 }
 
+/// Settings > Export / Import my setup.
+#[derive(Default)]
+pub struct SetupState {
+    pub job: Job<SetupDone>,
+    /// The import review list, open until applied or cancelled.
+    pub review: Option<Vec<crate::setup::Item>>,
+}
+
+pub enum SetupDone {
+    Exported(Result<String, String>),
+    Review(Result<Vec<crate::setup::Item>, String>),
+    Applied(Vec<String>),
+}
+
 /// Controller & input > Input test: the running test (true = mouse) and the last result of each.
 #[derive(Default)]
 pub struct InputTestState {

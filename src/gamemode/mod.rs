@@ -197,7 +197,7 @@ impl Default for Config {
 }
 
 impl Config {
-    fn parse(text: &str) -> Config {
+    pub(crate) fn parse(text: &str) -> Config {
         let mut c = Config::default();
         for line in text.lines() {
             let f: Vec<&str> = line.split('\t').collect();
@@ -216,7 +216,7 @@ impl Config {
         c
     }
 
-    fn to_text(&self) -> String {
+    pub(crate) fn to_text(&self) -> String {
         let mut s = format!(
             "auto\t{}\ntray\t{}\nprofile\t{}\ncustom\t{}\n",
             u8::from(self.auto),

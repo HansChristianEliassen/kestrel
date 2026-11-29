@@ -145,26 +145,47 @@ pub fn shortcut_target(lnk: &str) -> Option<String> {
 
 /// Windows' own Open dialog, filtered to programs. Blocks until the user picks a file or cancels.
 pub fn pick_exe(title: &str) -> Option<String> {
-    pick(title, false)
+    pick(title, Some((w!("Programs"), w!("*.exe"))), None)
 }
 
 /// Windows' own folder picker. Blocks until the user picks a folder or cancels.
 pub fn pick_folder(title: &str) -> Option<String> {
-    pick(title, true)
+    pick(title, None, None)
 }
 
-fn pick(title: &str, folder: bool) -> Option<String> {
+/// Windows' own Open dialog, filtered to text files.
+pub fn pick_text(title: &str) -> Option<String> {
+    pick(title, Some((w!("Text files"), w!("*.txt"))), None)
+}
+
+/// Windows' own Save dialog for a text file, starting with `name`.
+pub fn save_text(title: &str, name: &str) -> Option<String> {
+    pick(title, Some((w!("Text files"), w!("*.txt"))), Some(name))
+}
+
+/// Open (a file with `filter`, or a folder without one) or, with `save_as`, Save. Blocks until the user
+/// picks or cancels.
+fn pick(title: &str, filter: Option<(PCWSTR, PCWSTR)>, save_as: Option<&str>) -> Option<String> {
     use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+    };
     unsafe {
         // The UI thread may already have COM set up; that's fine either way.
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        if folder {
-            dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS).ok()?;
+        let dialog: IFileDialog = if let Some(name) = save_as {
+            let d: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            d.SetFileName(&HSTRING::from(name)).ok()?;
+            d.SetDefaultExtension(w!("txt")).ok()?;
+            d.into()
         } else {
-            dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") }]).ok()?;
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            d.into()
+        };
+        match filter {
+            Some((name, spec)) => dialog.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: name, pszSpec: spec }]).ok()?,
+            None => dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS).ok()?,
         }
         dialog.SetTitle(&HSTRING::from(title)).ok()?;
         dialog.Show(None).ok()?; // cancelled

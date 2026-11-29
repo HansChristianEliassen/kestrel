@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.37.0: Your setup in a file
+- **Settings > Export my setup:** saves your Kestrel setup to a text file you pick. It covers which settings are on (Windows, GPU and NVIDIA, privacy, network and input switches), the services and startup apps Kestrel turned off, and your Game Mode setup (profiles, games, apps to quiet or close). Useful after reinstalling Windows or on a new PC. The file holds no original values from this PC; those stay in its own backup.
+- **Settings > Import a setup:** reads such a file and lists only what's different on this PC, each with a tick box, before anything changes. Untick what you don't want, then Apply. Everything goes through the same reversible paths as the rest of Kestrel, so Restore everything still puts it all back.
+  - Memory integrity off and automatic updates off start unticked, because they're security trade-offs.
+  - Settings this PC doesn't support, and services or startup apps it doesn't have, are left out.
+  - If some items need administrator rights, Kestrel says so; without them, those items are skipped and listed.
+- **Measure plays a sound when recording starts and when it ends**, so you know when the countdown is over without leaving the game.
+- Not in the file yet: per-game switches and game-settings presets, because they're tied to where each game is installed.
+
 ## 0.36.0: Which driver caused the hitch
 **Measure now looks for drivers that hold up the processor.** While it records your game, Kestrel also runs a kernel trace of driver routines (DPCs and interrupts, the data LatencyMon reads). While a driver routine runs, nothing else can use that processor core, the game included. Kestrel matches the long ones to your game's 10 worst hitches by time.
 - **When a driver ran long during at least two hitches**, the first piece of advice names it ("A driver held up the processor during 3 of the 10 worst hitches"), says how long it ran, and says what usually helps for that kind of driver: graphics, network or Wi-Fi, audio, power management (ACPI), storage, or USB and input. A button opens Device Manager.
