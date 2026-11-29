@@ -217,9 +217,20 @@ impl App {
             };
             setting_row(ui, 1, RichText::new("Block NVIDIA telemetry").color(TEXT), &desc, |ui| {
                 let mut on = t.as_ref().is_some_and(|t| t.blocked);
-                let r = ui.add_enabled_ui(t.is_some() && !self.driver.tele_set.running(), |ui| toggle(ui, &mut on)).inner;
+                // The hosts file belongs to Windows, so only an administrator can change it.
+                let r = ui
+                    .add_enabled_ui(self.admin && t.is_some() && !self.driver.tele_set.running(), |ui| toggle(ui, &mut on))
+                    .inner
+                    .on_disabled_hover_text(if self.admin {
+                        ""
+                    } else {
+                        "Needs administrator rights (Settings > Restart as administrator)."
+                    });
                 if r.changed() {
                     block_flip = Some(on);
+                }
+                if !self.admin {
+                    status(ui, Status::Neutral, "Needs administrator");
                 }
             });
             let others: Vec<(String, std::path::PathBuf, u64)> =

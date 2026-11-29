@@ -20,6 +20,9 @@ mod utils;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    // Release builds abort on a panic with no window or console, so this is the only trace a crash leaves.
+    // The hook still runs before the abort. Only the latest crash is kept.
+    std::panic::set_hook(Box::new(utils::crash_hook));
     // Run by Windows' RunOnce at sign-in after a crash or restart during Game Mode: restore and exit, no window.
     if std::env::args().any(|a| a == gamemode::RESTORE_FLAG) {
         gamemode::restore();

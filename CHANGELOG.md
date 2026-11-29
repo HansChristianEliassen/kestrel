@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0: Crash log, Remove Kestrel and search
+- **Search settings:** a search box at the top of every page. Type "mouse", "NVIDIA", "power" or "privacy" and every matching switch shows up, grouped by the page it lives on, as the same switch you can flip right there. "Open page" takes you to it. Clear the box to go back.
+- **Settings > Remove Kestrel:** puts back everything Kestrel changed (as Restore everything does), then deletes its folder in `%LOCALAPPDATA%\Kestrel` (settings, backups, history, measurements, kept NVIDIA drivers), the desktop shortcut and the Start with Windows entry, and closes. `kestrel.exe` stays for you to delete.
+  - **Nothing is deleted unless everything was put back.** If a change can't be undone (often because it needs administrator rights), if any original is still saved, or if a game settings preset is still on, Kestrel stops and says what's left. A preset's original file only goes back through Undo on that game's page, so Kestrel asks you to do that first.
+- **Crash log:** if Kestrel ever crashes, it now writes what happened to `crash.txt` in its folder, where it used to vanish without a trace. Copy diagnostics includes the latest crash. After a crash, Report a problem puts the details on the clipboard to paste into the report. They never go into the web address, since they can contain file paths with your user name.
+- **Settings that need administrator rights are locked without them.** Hardware-accelerated GPU scheduling, Turn off multi-plane overlay, Resizable BAR in every game, Stop sharing updates with other PCs, Fewer svchost processes and Block NVIDIA telemetry change Windows for every user, so Windows only lets administrators change them. Without administrator rights they now show "Needs administrator" instead of failing when you flip them, and the page says how many there are, with a Restart as administrator button that brings you back to the same page.
+
 ## 0.37.2: Update sharing switch fix
 - **"Stop sharing updates with other PCs" showed Off without administrator rights, even when it was on.** Windows keeps this setting in the Network Service account, which only administrators may read, and Kestrel took "access denied" for "not set". Now, when Windows won't let it look, Kestrel goes by its own record: if it turned sharing off and hasn't put it back, the switch shows On. As administrator, Kestrel reads the real value as before.
 - The same fix stops profiles and Set up this PC from offering the setting again, and Export my setup now includes it.

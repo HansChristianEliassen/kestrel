@@ -10,14 +10,14 @@ use crate::system::open_uri;
 
 impl App {
     pub(crate) fn privacy_page(&mut self, ui: &mut Ui) {
-        let build = self.build;
+        let (build, admin) = (self.build, self.admin);
         let g = &mut self.gaming;
         let all: Vec<Tweak> = Tweak::ALL.into_iter().filter(|t| t.is_privacy()).collect();
         if g.apply.running() || g.status_job.running() {
             progress(ui, if g.apply.running() { "Working…" } else { "Reading current settings…" });
         }
         ui.add_space(S3);
-        let flipped = group(ui, |ui| tweak_rows(ui, g, all, build));
+        let flipped = group(ui, |ui| tweak_rows(ui, g, all, build, admin));
         ui.add_space(S2);
         ui.horizontal_wrapped(|ui| {
             caption(ui, "The same switches as in Settings, for your account only.");

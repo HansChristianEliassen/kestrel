@@ -22,6 +22,7 @@ Done so far:
 - 0.28 "One NVIDIA gaming profile": one global driver profile instead of per-game settings, the driver's own telemetry blocked in the hosts file with a live check, and rollback to the previous stripped driver.
 
 - 0.32 "End task and classic right-click menu", 0.33 "Desktop shortcut".
+- 0.38 "Crash log, Remove Kestrel and search": crash.txt from a panic hook (in Copy diagnostics, and copied for Report a problem), Remove Kestrel (refuses while any original is still saved, or a game-settings preset is on), a settings search in the top bar, and switches that need administrator rights shown locked with a Restart as administrator note.
 - 0.37 "Your setup in a file": Export my setup and Import a setup (Settings), with a review list of only what differs on the new PC; sounds when Measure starts and stops recording. Not in the file: per-game switches and game-settings presets (tied to each game's install path).
 - 0.36 "Which driver caused the hitch": a DPC/interrupt trace (system-logger ETW session) during Measure, matched to the 10 worst frames on the QPC clock, with advice per kind of driver. Learned: a system-logger session gets no kernel image rundown, so drivers are named through `EnumDeviceDrivers` (debug privilege on 24H2+). Limits: KMDF drivers' DPCs show as Wdf01000.sys (as in LatencyMon), and it hasn't yet been run during a real game.
 - 0.35 "Input test": mouse polling rate (Raw Input) and controller report rate (XInput), each with how steady it is. Not yet: PlayStation and Switch controllers without Steam Input (they aren't XInput devices).
@@ -46,6 +47,17 @@ Proposed order:
 - **AMD:** 1, on hold until there is an AMD card to test on.
 - **0.36 "Input and stutter":** 4, then 5 once the ETW trace is researched.
 - 7 shipped in 0.37; 8 when it fits. Handheld awareness was dropped (no handheld to test on, and not needed).
+
+### App basics (29 November 2026)
+Not optimizer features: what portable Windows utilities usually have and Kestrel doesn't yet.
+
+| # | Feature | What it does | Why | Effort |
+|---|---|---|---|---|
+| 9 | **Crash log** | A panic hook writes the message, location and version to `%LOCALAPPDATA%\Kestrel\crash.txt`; Copy diagnostics and Report a problem include the latest one | Release builds use `panic = "abort"` with no hook, so a crash leaves nothing to report | S |
+| 10 | **Remove Kestrel** (Settings) | Restore everything first, then delete `%LOCALAPPDATA%\Kestrel`, the desktop shortcut and the Start with Windows entry; the exe is left for the user to delete | Clean removal for a portable app, and the end of the "everything is reversible" promise. Must refuse if any restore fails, so no backup is lost | S |
+| 11 | **Search settings** | A search box that finds any switch across all pages and opens it on its page | Ten pages of switches now; Windows Settings and WinUtil both have search. Every tweak is already in one list (`tweak_page`) | M |
+
+Shipped together in 0.38, with the admin-rights locks.
 
 Outside the code: **publish to winget** (open since 0.14). Code signing is on hold for now.
 

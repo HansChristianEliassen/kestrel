@@ -133,6 +133,38 @@ pub(crate) fn tweak_page(t: Tweak) -> Page {
     }
 }
 
+/// Whether a setting is listed as a switch at all: security trade-offs are only offered in profiles and Set up,
+/// and switches that do nothing here are left out unless Kestrel changed them before (so they can be undone).
+pub(crate) fn listed(t: Tweak, build: u32, has_backup: bool) -> bool {
+    t != Tweak::MemoryIntegrityOff
+        && t != Tweak::UpdatesOff
+        && (t != Tweak::NoBackgroundApps || has_backup)
+        && (t.boost().is_none() || t.unsupported(build).is_none() || has_backup)
+}
+
+/// Settings search: the listed switches whose name, description or page contains `query` (lower case),
+/// grouped by (page, on the Privacy tab), in page order.
+pub(crate) fn search_matches(query: &str, build: u32, has_backup: impl Fn(Tweak) -> bool) -> Vec<(Page, bool, Vec<Tweak>)> {
+    let mut groups: Vec<(Page, bool, Vec<Tweak>)> = Vec::new();
+    if query.is_empty() {
+        return groups;
+    }
+    for t in Tweak::ALL.into_iter().filter(|t| listed(*t, build, has_backup(*t))) {
+        let (page, privacy) = (tweak_page(t), t.is_privacy());
+        let info = t.info();
+        let haystack = format!("{} {} {}{}", info.title, info.purpose, page.label(), if privacy { " privacy" } else { "" }).to_lowercase();
+        if !haystack.contains(query) {
+            continue;
+        }
+        match groups.iter_mut().find(|g| g.0 == page && g.1 == privacy) {
+            Some(g) => g.2.push(t),
+            None => groups.push((page, privacy, vec![t])),
+        }
+    }
+    groups.sort_by_key(|g| (g.0 as usize, g.1));
+    groups
+}
+
 /// A square button showing one icon, with a tooltip.
 fn icon_button(ui: &mut Ui, glyph: &str, tip: &str) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
@@ -263,7 +295,9 @@ impl App {
             (Status::Neutral, "Ready to optimize".to_string())
         };
         let mut report = false;
+        let was_searching = !self.search.trim().is_empty();
         ui.horizontal(|ui| {
+            search_box(ui, &mut self.search, "Search settings", 220.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 report = link(ui, "Report a problem").clicked();
                 ui.add_space(S3);
@@ -280,8 +314,76 @@ impl App {
         });
         ui.add_space(S3);
         if report {
-            open_uri(&format!("{}/issues/new", crate::update::REPO));
+            self.report_problem(ui.ctx());
         }
+        // The switches' current state is read in the background; start that when a search begins.
+        if !was_searching && !self.search.trim().is_empty() {
+            self.refresh_gaming(ui.ctx());
+        }
+    }
+
+    /// While the search box has text: every matching switch, on whichever page it lives, grouped by page.
+    /// They're the same switches as on their pages, so they can be flipped right here.
+    pub(crate) fn search_results(&mut self, ui: &mut Ui) {
+        let query = self.search.trim().to_lowercase();
+        page_header(ui, "Search", &format!("Settings matching \"{}\". Clear the search box to go back.", self.search.trim()));
+        let (build, admin) = (self.build, self.admin);
+        let found = search_matches(&query, build, |t| self.gaming.status.get(t.index()).is_some_and(|s| s.1));
+        if found.is_empty() {
+            group(ui, |ui| {
+                empty_state(ui, "No settings match", "Try another word, like \"mouse\", \"NVIDIA\", \"power\" or \"privacy\".");
+            });
+            return;
+        }
+        let (mut flipped, mut open) = (None, None);
+        for (page, privacy, list) in found {
+            let title = if privacy { "Windows > Privacy".to_string() } else { page.label().to_string() };
+            section(ui, &title, |ui| {
+                if link(ui, "Open page").clicked() {
+                    open = Some((page, privacy));
+                }
+            });
+            let g = &mut self.gaming;
+            if let Some(f) = group(ui, |ui| tweak_rows(ui, g, list, build, admin)) {
+                flipped = Some(f);
+            }
+        }
+        if let Some((t, on)) = flipped {
+            self.set_tweak(ui.ctx(), t, on);
+        }
+        if let Some((page, privacy)) = open {
+            self.search.clear();
+            if page == Page::Windows {
+                self.gaming.windows_tab = if privacy { WindowsTab::Privacy } else { WindowsTab::Performance };
+            }
+            if page == Page::Gpu {
+                self.gpu_tab = crate::app::state::GpuTab::Settings;
+            }
+            self.go(page, ui.ctx());
+        }
+    }
+
+    /// Copy diagnostics' text, with the latest crash if there was one.
+    fn diagnostics(&mut self) -> String {
+        if self.about.is_empty() {
+            self.about = health::system_summary();
+        }
+        let history = read_history();
+        let crash = crate::utils::last_crash();
+        health::diagnostics(env!("CARGO_PKG_VERSION"), self.build, self.admin, &self.about, &history, crash.as_deref())
+    }
+
+    /// Opens a new GitHub issue. After a crash, the diagnostics with the crash go to the clipboard first, to paste
+    /// in; they never go in the web address, since they can hold file paths with the user's name.
+    pub(crate) fn report_problem(&mut self, ctx: &egui::Context) {
+        if crate::utils::last_crash().is_some() {
+            ctx.copy_text(self.diagnostics());
+            self.show_notice(
+                "Report a problem",
+                "Kestrel crashed before, so the crash details and diagnostics are on the clipboard. Paste them into the report; check them first. Nothing was sent.",
+            );
+        }
+        open_uri(&format!("{}/issues/new", crate::update::REPO));
     }
 
     pub(crate) fn dashboard(&mut self, ui: &mut Ui) {
@@ -1184,6 +1286,35 @@ impl App {
                     && g.status.get(t.index()).is_some_and(|(applied, backup, _)| *backup && !applied)
             })
             .collect();
+        let locked_here = Tweak::ALL
+            .into_iter()
+            .filter(|t| !t.is_privacy() && in_page(t) && t.unsupported(build).is_none() && locked(*t, admin))
+            .filter(|t| g.status.get(t.index()).is_none_or(|(applied, backup, _)| !(*applied && !*backup)))
+            .count();
+        let mut elevate = false;
+        if locked_here > 0 {
+            ui.add_space(S3);
+            let text = if locked_here == 1 {
+                "1 setting here changes Windows for every user, so Windows only lets administrators change it.".to_string()
+            } else {
+                format!("{locked_here} settings here change Windows for every user, so Windows only lets administrators change them.")
+            };
+            info_bar(ui, Status::Caution, &text, |ui| elevate = row_button(ui, true, "Restart as administrator").clicked());
+        }
+        if elevate {
+            // Comes back to this page; Windows' own prompt asks first.
+            let back = match page {
+                Page::Windows => "profile",
+                Page::Gpu => "gpu",
+                Page::Network => "network",
+                _ => "settings",
+            };
+            if let Err(e) = relaunch_as_admin(back) {
+                self.show_error("Restart as administrator", e);
+            }
+            return;
+        }
+        let g = &mut self.gaming;
         let mut reapply = false;
         if !changed.is_empty() {
             ui.add_space(S3);
@@ -1207,17 +1338,10 @@ impl App {
                 let shown: Vec<Tweak> = Tweak::ALL
                     .into_iter()
                     .filter(|t| {
-                        !t.is_privacy()
-                            && in_page(t)
-                            && *t != Tweak::MemoryIntegrityOff
-                            && *t != Tweak::UpdatesOff
-                            && recommended.is_none_or(|r| first(t) == r)
-                            && (*t != Tweak::NoBackgroundApps || has_backup(t))
-                            // A Max FPS switch this card can't use is left out (unless Kestrel changed it before).
-                            && (t.boost().is_none() || t.unsupported(build).is_none() || has_backup(t))
+                        !t.is_privacy() && in_page(t) && recommended.is_none_or(|r| first(t) == r) && listed(*t, build, has_backup(t))
                     })
                     .collect();
-                if let Some(f) = tweak_rows(ui, g, shown, build) {
+                if let Some(f) = tweak_rows(ui, g, shown, build, admin) {
                     flipped = Some(f);
                 }
             });
@@ -1415,7 +1539,7 @@ impl App {
         self.updates_section(ui);
 
         section(ui, "Recovery", |_| {});
-        let (mut restore, mut point) = (false, false);
+        let (mut restore, mut point, mut remove) = (false, false, false);
         let busy = self.gaming.apply.running();
         group(ui, |ui| {
             setting_row(
@@ -1432,9 +1556,28 @@ impl App {
                 "A Windows System Restore point, as a full rollback option on top of Kestrel's own backups.",
                 |ui| point = button(ui, admin && !busy, "Create").on_disabled_hover_text("Needs administrator rights.").clicked(),
             );
+            setting_row(
+                ui,
+                2,
+                RichText::new("Remove Kestrel").color(TEXT),
+                "Puts back everything Kestrel changed, then deletes its settings, backups and history, the desktop shortcut and the Start with Windows entry. kestrel.exe stays for you to delete.",
+                |ui| remove = button(ui, !busy, "Remove…").clicked(),
+            );
         });
         if restore {
             self.confirm = Some(restore_all_confirm());
+        }
+        if remove {
+            self.confirm = Some(Confirm {
+                title: "Remove Kestrel?".into(),
+                body: format!(
+                    "First Kestrel puts back everything it changed, as Restore everything does. Only if all of that works, it deletes:\n\n• its folder {} (settings, backups, history, measurements and any NVIDIA driver kept for going back)\n• the desktop shortcut\n• the Start with Windows entry\n\nThen it closes. kestrel.exe itself stays; delete it yourself. If anything can't be put back, nothing is deleted and Kestrel tells you what's left.",
+                    data_dir().display()
+                ),
+                warning: Some("Deleting Kestrel's folder can't be undone.".into()),
+                ok: "Remove",
+                action: Action::RemoveKestrel,
+            });
         }
         if point {
             self.start_restore_point(ui.ctx());
@@ -1483,8 +1626,7 @@ impl App {
             self.show_notice("Copied", "Your PC's details are on the clipboard.");
         }
         if diag {
-            let text = health::diagnostics(env!("CARGO_PKG_VERSION"), self.build, self.admin, &self.about, &self.history);
-            ui.ctx().copy_text(text);
+            ui.ctx().copy_text(self.diagnostics());
             self.show_notice(
                 "Copied",
                 "Diagnostics are on the clipboard, including your latest Kestrel activity. Nothing was sent; check it before you paste.",
@@ -1492,7 +1634,7 @@ impl App {
         }
 
         section(ui, "About", |_| {});
-        let mut notices = false;
+        let (mut notices, mut report) = (false, false);
         group(ui, |ui| {
             setting_row(
                 ui,
@@ -1522,7 +1664,7 @@ impl App {
                 "Opens GitHub. Nothing is sent from Kestrel; paste Copy diagnostics into your report.",
                 |ui| {
                     if link(ui, "Open GitHub issues").clicked() {
-                        open_uri(&format!("{}/issues/new", crate::update::REPO));
+                        report = true;
                     }
                 },
             );
@@ -1534,6 +1676,9 @@ impl App {
                 |_| {},
             );
         });
+        if report {
+            self.report_problem(ui.ctx());
+        }
         if notices {
             // Built into the exe, so every copy carries the libraries' licenses; written out only to be read.
             let path = data_dir().join("THIRD-PARTY-NOTICES.txt");
@@ -1776,7 +1921,12 @@ fn result_summary(ui: &mut Ui, lines: &[String]) {
 /// One row per tweak: checkbox, name, state and Revert on the title line, then what it does and its trade-off.
 /// Returns the tweak whose Revert was clicked.
 /// One row per setting, with a switch that applies or reverts it at once. Returns the switch flipped: (setting, on).
-pub(super) fn tweak_rows(ui: &mut Ui, g: &mut GamingState, shown: Vec<Tweak>, build: u32) -> Option<(Tweak, bool)> {
+/// Settings that need administrator rights here: shown, available, and not already set outside Kestrel.
+pub(super) fn locked(t: Tweak, admin: bool) -> bool {
+    !admin && t.needs_admin()
+}
+
+pub(super) fn tweak_rows(ui: &mut Ui, g: &mut GamingState, shown: Vec<Tweak>, build: u32, admin: bool) -> Option<(Tweak, bool)> {
     let busy = g.apply.running();
     let mut flipped = None;
     for (i, t) in shown.into_iter().enumerate() {
@@ -1786,16 +1936,21 @@ pub(super) fn tweak_rows(ui: &mut Ui, g: &mut GamingState, shown: Vec<Tweak>, bu
         let not_needed = unsupported.is_some() && t.unsupported(build).is_none();
         // Kestrel only turns off what it turned on: otherwise it doesn't know the value from before.
         let outside = applied && !backup;
+        let locked = locked(t, admin) && unsupported.is_none() && !outside;
         row(ui, i, |ui| {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(info.title).color(TEXT))
                     .on_hover_text(format!("Benefit: {}\n\nTrade-off: {}", info.benefit, info.drawback));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let mut on = applied;
-                    let r = ui.add_enabled_ui(unsupported.is_none() && !outside && !busy, |ui| toggle(ui, &mut on)).inner;
+                    let r = ui.add_enabled_ui(unsupported.is_none() && !outside && !locked && !busy, |ui| toggle(ui, &mut on)).inner;
                     let r = if outside {
                         r.on_disabled_hover_text(
                             "Already on, set outside Kestrel. Kestrel only turns off what it turned on; change it in Windows.",
+                        )
+                    } else if locked {
+                        r.on_disabled_hover_text(
+                            "Windows only lets administrators change this. Use Restart as administrator at the top of the page.",
                         )
                     } else {
                         r
@@ -1806,6 +1961,7 @@ pub(super) fn tweak_rows(ui: &mut Ui, g: &mut GamingState, shown: Vec<Tweak>, bu
                     let note = match unsupported {
                         Some(_) if not_needed => Some((Status::Ok, "Not needed")),
                         Some(_) => Some((Status::Neutral, "Not available")),
+                        None if locked => Some((Status::Neutral, "Needs administrator")),
                         None if backup && !applied => Some((Status::Caution, "Changed back")),
                         None => None,
                     };
@@ -1832,5 +1988,28 @@ fn restore_all_confirm() -> Confirm {
         warning: None,
         ok: "Restore",
         action: Action::RestoreAll,
+    }
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn search_finds_switches_across_pages() {
+        let found = search_matches("mouse", 26200, |_| false);
+        assert!(found.iter().any(|(page, _, list)| *page == Page::Input && list.contains(&Tweak::NoMouseAccel)));
+        // The page name and "privacy" match too.
+        let privacy = search_matches("privacy", 26200, |_| false);
+        assert!(privacy.iter().any(|(page, p, list)| *page == Page::Windows && *p && list.contains(&Tweak::PrivacyAdId)));
+        assert!(search_matches("network", 26200, |_| false).iter().any(|(_, _, l)| l.contains(&Tweak::DeliveryUploadOff)));
+    }
+
+    #[test]
+    fn search_leaves_out_what_the_pages_leave_out() {
+        assert!(search_matches("", 26200, |_| false).is_empty());
+        assert!(search_matches("zzzz", 26200, |_| false).is_empty());
+        let all: Vec<Tweak> = search_matches("e", 26200, |_| false).into_iter().flat_map(|g| g.2).collect();
+        assert!(!all.contains(&Tweak::MemoryIntegrityOff) && !all.contains(&Tweak::UpdatesOff));
     }
 }

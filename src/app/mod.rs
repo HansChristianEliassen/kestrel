@@ -6,7 +6,7 @@ use eframe::egui;
 
 use crate::cleaner::{clean_items, scan_all};
 use crate::gamemode;
-use crate::optimizer::{games, gaming, health, Preset, Tweak};
+use crate::optimizer::{games, health, Preset, Tweak};
 use crate::system::{create_restore_point, is_admin, windows_build};
 use crate::ui::components::{accent_button, button, confirm, dialog, dialog_buttons, dialog_title, secondary, toasts, Toast, BG, SIDEBAR};
 use crate::utils::log;
@@ -37,6 +37,8 @@ pub struct App {
     pub(crate) net: NetTestState,
     pub(crate) input: InputTestState,
     pub(crate) setup: SetupState,
+    /// The settings search box; while it has text, results replace the page.
+    pub(crate) search: String,
     pub(crate) gpu_tab: GpuTab,
     pub(crate) driver: DriverState,
     pub(crate) gaming: GamingState,
@@ -92,6 +94,7 @@ impl App {
             net: NetTestState::default(),
             input: InputTestState::default(),
             setup: SetupState::default(),
+            search: String::new(),
             gpu_tab: GpuTab::default(),
             driver: DriverState::default(),
             clean: CleanTestState { active: crate::cleantest::active_counts(), ..Default::default() },
@@ -695,28 +698,24 @@ impl App {
             self.startup.loaded = false; // reload the Startup page on next visit
         }
         self.gaming.apply.start(ctx, move || {
-            let mut lines: Vec<String> = tweaks
-                .iter()
-                .filter_map(|t| match t.restore() {
-                    Ok(true) => Some(format!("✔ Restored: {}", t.info().title)),
-                    Ok(false) => None,
-                    Err(e) => Some(format!("✖ {}: {e}", t.info().title)),
-                })
-                .collect();
-            if everything {
-                lines.extend(startup::restore_all());
-                lines.extend(crate::services::restore_all());
-                lines.extend(crate::cleantest::end());
-                lines.extend(crate::optimizer::profiles::undo());
-                lines.extend(gaming::restore_all_games());
-                lines.extend(health::restore_displays());
-                lines.extend(crate::nvdriver::telemetry::restore());
-            }
+            let mut lines = crate::app::state::restore(&tweaks, everything);
             if lines.is_empty() {
                 lines.push("There were no saved settings to restore.".into());
             }
             lines
         });
+    }
+
+    /// Settings > Remove Kestrel, after its confirmation.
+    pub(crate) fn start_remove(&mut self, ctx: &egui::Context) {
+        if gamemode::is_active() {
+            self.show_error(
+                "Turn off Game Mode first",
+                "Game Mode is on and puts its settings back when it ends. Turn it off, then remove Kestrel.",
+            );
+            return;
+        }
+        self.gaming.apply.start(ctx, crate::app::state::remove_kestrel);
     }
 
     fn run(&mut self, action: Action, ctx: &egui::Context) {
@@ -765,6 +764,7 @@ impl App {
             Action::InstallApps(apps) => self.start_app_queue(ctx, apps, true),
             Action::ApplyProfile(items) => self.profile.apply.start(ctx, move || crate::optimizer::profiles::apply(&items)),
             Action::InstallNvDriver => self.start_driver_install(ctx),
+            Action::RemoveKestrel => self.start_remove(ctx),
             Action::InstallDrivers(drivers) => {
                 let ids: Vec<String> = drivers.iter().map(|d| d.id.clone()).collect();
                 self.upgrades.drivers_selected.clear();
@@ -1228,6 +1228,8 @@ impl eframe::App for App {
                     self.gpu_tab = GpuTab::Driver;
                     self.go(Page::Gpu, ctx);
                 }
+                "gpu" => self.go(Page::Gpu, ctx),
+                "network" => self.go(Page::Network, ctx),
                 _ => {}
             }
         }
@@ -1285,6 +1287,11 @@ impl eframe::App for App {
                     self.status_bar(ui);
                     self.update_banner(ui);
                     self.clean_test_banner(ui);
+                    if !self.search.trim().is_empty() {
+                        self.search_results(ui);
+                        ui.add_space(24.0);
+                        return;
+                    }
                     match self.page {
                         Page::Dashboard => self.dashboard(ui),
                         Page::GameMode => self.game_mode_screen(ui),

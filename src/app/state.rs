@@ -210,6 +210,8 @@ pub enum Action {
     ApplyProfile(Vec<crate::optimizer::profiles::Item>),
     /// GPU > Driver Optimizer: build the stripped package and install it.
     InstallNvDriver,
+    /// Settings > Remove Kestrel.
+    RemoveKestrel,
 }
 
 pub struct Confirm {
@@ -410,6 +412,109 @@ impl Default for GamingState {
 
 pub fn tweak_status() -> TweakStatus {
     Tweak::ALL.iter().map(|t| (t.is_applied(), t.has_backup(), t.not_needed())).collect()
+}
+
+/// Puts back the saved originals of `tweaks`; with `everything`, also startup apps, services, a clean test,
+/// profiles, per-game settings, refresh rates and the NVIDIA telemetry block. One line per item, "✖" on failure.
+pub fn restore(tweaks: &[Tweak], everything: bool) -> Vec<String> {
+    let mut lines: Vec<String> = tweaks
+        .iter()
+        .filter_map(|t| match t.restore() {
+            Ok(true) => Some(format!("✔ Restored: {}", t.info().title)),
+            Ok(false) => None,
+            Err(e) => Some(format!("✖ {}: {e}", t.info().title)),
+        })
+        .collect();
+    if everything {
+        lines.extend(crate::startup::restore_all());
+        lines.extend(crate::services::restore_all());
+        lines.extend(crate::cleantest::end());
+        lines.extend(crate::optimizer::profiles::undo());
+        lines.extend(crate::optimizer::gaming::restore_all_games());
+        lines.extend(crate::optimizer::health::restore_displays());
+        lines.extend(crate::nvdriver::telemetry::restore());
+    }
+    lines
+}
+
+/// Why Kestrel can't be removed yet, if it can't: a restore failed, an original is still saved, or a game's
+/// settings file still has a preset (its original sits in Kestrel's folder, and only Undo knows the game's path).
+fn removal_blockers(lines: &[String], still_saved: &[String], game_presets: &[String]) -> Option<String> {
+    let mut why = Vec::new();
+    if lines.iter().any(|l| l.starts_with('✖')) {
+        why.push("Some changes couldn't be put back (listed below). Often Settings > Restart as administrator fixes that.".to_string());
+    }
+    if !still_saved.is_empty() {
+        why.push(format!("Originals are still saved for: {}.", still_saved.join(", ")));
+    }
+    if !game_presets.is_empty() {
+        why.push(format!(
+            "Game settings presets are still on: {}. Use Undo on each game's Game settings tab first.",
+            game_presets.join(", ")
+        ));
+    }
+    (!why.is_empty()).then(|| format!("Kestrel wasn't removed, so no saved original is lost. {}", why.join(" ")))
+}
+
+/// Settings > Remove Kestrel: Restore everything, and only when nothing Kestrel saved is left, delete its data
+/// folder, desktop shortcut and Start with Windows entry, then exit. Returns the lines when it stops instead.
+pub fn remove_kestrel() -> Vec<String> {
+    let dir = crate::utils::data_dir();
+    let mut lines = restore(&Tweak::ALL.into_iter().rev().collect::<Vec<_>>(), true);
+    let still_saved: Vec<String> = crate::utils::backup::all().into_keys().collect();
+    let game_presets: Vec<String> = std::fs::read_dir(dir.join("game-settings"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".original").map(String::from))
+        .collect();
+    if let Some(why) = removal_blockers(&lines, &still_saved, &game_presets) {
+        lines.insert(0, why);
+        return lines;
+    }
+    for result in [crate::startup::autostart::set(false), crate::startup::shortcut::set(false)] {
+        if let Err(e) = result {
+            lines.insert(0, format!("Everything is restored, but Kestrel wasn't removed: {e}"));
+            return lines;
+        }
+    }
+    // From here nothing may write to the folder again, so Kestrel exits as soon as it's gone.
+    if let Err(e) = std::fs::remove_dir_all(&dir) {
+        lines.insert(
+            0,
+            format!(
+                "Everything is restored, but Kestrel's folder couldn't be deleted ({e}). Close Kestrel and delete {} yourself.",
+                dir.display()
+            ),
+        );
+        return lines;
+    }
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK};
+    unsafe {
+        MessageBoxW(
+            None,
+            w!("Kestrel is removed. Everything it changed is back as it was, and its data folder, desktop shortcut and Start with Windows entry are gone.\n\nDelete kestrel.exe yourself to finish."),
+            w!("Kestrel"),
+            MB_OK | MB_ICONINFORMATION,
+        );
+    }
+    std::process::exit(0);
+}
+
+#[cfg(test)]
+mod remove_tests {
+    use super::removal_blockers;
+
+    #[test]
+    fn removal_needs_a_clean_restore() {
+        let ok = vec!["✔ Restored: Game Mode".to_string()];
+        assert_eq!(removal_blockers(&ok, &[], &[]), None);
+        let failed = vec!["✖ GPU scheduling: Needs administrator rights".to_string()];
+        assert!(removal_blockers(&failed, &[], &[]).unwrap().contains("Restart as administrator"));
+        assert!(removal_blockers(&ok, &["service:diagtrack".into()], &[]).unwrap().contains("service:diagtrack"));
+        assert!(removal_blockers(&ok, &[], &["GameUserSettings".into()]).unwrap().contains("Undo on each game"));
+    }
 }
 
 #[derive(Default, PartialEq)]

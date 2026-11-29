@@ -462,8 +462,11 @@ fn restart_pending() -> Check {
 
 /// What to paste into a bug report: Kestrel's version, the Windows build, whether it runs as administrator, the PC's
 /// details and the latest activity lines (newest first). Nothing is sent anywhere; the user pastes it.
-pub fn diagnostics(version: &str, build: u32, admin: bool, about: &[(&str, String)], history: &str) -> String {
+pub fn diagnostics(version: &str, build: u32, admin: bool, about: &[(&str, String)], history: &str, crash: Option<&str>) -> String {
     let mut text = format!("Kestrel {version}\nWindows build: {build}\nAdministrator: {}\n\n", if admin { "yes" } else { "no" });
+    if let Some(crash) = crash {
+        text.push_str(&format!("Latest crash:\n{}\n\n", crash.trim_end()));
+    }
     for (part, value) in about {
         text.push_str(&format!("{part}: {value}\n"));
     }
@@ -724,9 +727,12 @@ mod tests {
     #[test]
     fn diagnostics_has_version_build_and_latest_30_lines() {
         let history: String = (0..40).map(|i| format!("line {i}\n")).collect();
-        let text = super::diagnostics("0.21.0", 26200, true, &[("CPU", "x".into())], &history);
+        let text = super::diagnostics("0.21.0", 26200, true, &[("CPU", "x".into())], &history, None);
         assert!(text.starts_with("Kestrel 0.21.0\nWindows build: 26200\nAdministrator: yes"));
         assert!(text.contains("CPU: x") && text.contains("line 29\n") && !text.contains("line 30"));
+        assert!(!text.contains("Latest crash"));
+        let text = super::diagnostics("0.38.0", 26200, false, &[], "", Some("Kestrel 0.38.0 crashed.\npanicked at src\\x.rs:1:1\n"));
+        assert!(text.contains("Latest crash:\nKestrel 0.38.0 crashed.\npanicked at src\\x.rs:1:1\n\n"));
     }
 
     #[test]
