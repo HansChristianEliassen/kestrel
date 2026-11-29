@@ -339,6 +339,8 @@ impl App {
         let (path, build) = (exe.to_string(), self.build);
         let in_game_mode = self.gamemode.config.auto && self.gamemode.config.games.iter().any(|g| g.file_name() == file);
         self.gaming.measure.start(ctx, move || {
+            // Time to switch back to the game; the switch itself would otherwise show up as the worst frames.
+            std::thread::sleep(std::time::Duration::from_secs(measure::COUNTDOWN));
             // The advice is gathered right away, while the game is still open, so it matches what was measured.
             let result = measure::capture(&file)
                 .map(|(s, latency)| (s, crate::optimizer::advice::advise(&path, build, in_game_mode, &s, latency.as_ref())));

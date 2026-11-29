@@ -42,16 +42,17 @@ impl App {
         let (mut measure_now, mut restart) = (false, false);
 
         if let Some((what, started)) = &g.measuring {
-            let left = u64::from(measure::SECONDS).saturating_sub(started.elapsed().as_secs());
+            let elapsed = started.elapsed().as_secs();
             ctx.request_repaint_after(Duration::from_secs(1));
-            info_bar(
-                ui,
-                Status::Neutral,
-                &format!("Measuring {what}: {left} seconds left. Keep playing normally; Kestrel can stay in the background."),
-                |ui| {
-                    ui.add(egui::Spinner::new().size(14.0).color(TEXT_2));
-                },
-            );
+            let text = if elapsed < measure::COUNTDOWN {
+                format!("Measuring starts in {} seconds. Switch to {what} now and play normally.", measure::COUNTDOWN - elapsed)
+            } else {
+                let left = u64::from(measure::SECONDS).saturating_sub(elapsed - measure::COUNTDOWN);
+                format!("Measuring {what}: {left} seconds left. Keep playing normally; Kestrel can stay in the background.")
+            };
+            info_bar(ui, Status::Neutral, &text, |ui| {
+                ui.add(egui::Spinner::new().size(14.0).color(TEXT_2));
+            });
             ui.add_space(S3);
         } else if !self.admin {
             info_bar(ui, Status::Caution, "Measuring needs administrator rights. Kestrel restarts and comes back to this game.", |ui| {
@@ -88,7 +89,11 @@ impl App {
                 ui,
                 1,
                 RichText::new("Measure while you play").color(TEXT),
-                &format!("Play normally for {} seconds.", measure::SECONDS),
+                &format!(
+                    "After you click Measure, you have {} seconds to switch back to the game. Then play normally for {} seconds.",
+                    measure::COUNTDOWN,
+                    measure::SECONDS
+                ),
                 |ui| {
                     let r = accent_button(ui, !busy && running && self.admin, "Measure");
                     measure_now = r.on_disabled_hover_text("Start the game first (and run Kestrel as administrator).").clicked();

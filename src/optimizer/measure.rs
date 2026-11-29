@@ -9,6 +9,8 @@ use crate::utils::data_dir;
 /// The winget package Kestrel offers to install: (name, id).
 pub const PRESENTMON: (&str, &str) = ("PresentMon Console (Intel)", "Intel.PresentMon.Console");
 pub const SECONDS: u32 = 60;
+/// Seconds between clicking Measure and the start of recording, to get back into the game.
+pub const COUNTDOWN: u64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stats {

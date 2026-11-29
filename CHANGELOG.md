@@ -6,6 +6,7 @@
 - **A driver that ran 2 ms or more** without lining up with the worst hitches is mentioned too, as a possible cause.
 - Nothing changes: the trace only reads, runs for the 60 seconds of the measurement, and needs administrator rights like Measure itself. It uses its own trace session, so it doesn't interrupt other tools' traces.
 - PresentMon now records each frame's time on the same clock as the trace (`--qpc_time`).
+- **A 10-second countdown before Measure records.** Switching from Kestrel back to the game causes a hitch of its own, which used to land in the measurement and pull the 1% lows down. Now you click Measure, switch to the game, and recording starts 10 seconds later; Kestrel shows the countdown and then the seconds left.
 
 ## 0.35.0: Input test
 **Controller & input > Input test** measures what your mouse and controller send to Windows. Click a Test button and move the mouse or the sticks for 5 seconds. Read-only: nothing is changed.
