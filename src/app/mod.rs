@@ -35,6 +35,7 @@ pub struct App {
     pub(crate) tools_tab: ToolsTab,
     pub(crate) sidebar_collapsed: bool,
     pub(crate) net: NetTestState,
+    pub(crate) input: InputTestState,
     pub(crate) gpu_tab: GpuTab,
     pub(crate) driver: DriverState,
     pub(crate) gaming: GamingState,
@@ -88,6 +89,7 @@ impl App {
             tools_tab: ToolsTab::default(),
             sidebar_collapsed: false,
             net: NetTestState::default(),
+            input: InputTestState::default(),
             gpu_tab: GpuTab::default(),
             driver: DriverState::default(),
             clean: CleanTestState { active: crate::cleantest::active_counts(), ..Default::default() },
@@ -1019,6 +1021,11 @@ impl App {
         }
         if let Some(r) = self.net.job.poll() {
             self.net.last = Some(r);
+        }
+        match self.input.job.poll() {
+            Some((true, r)) => self.input.mouse = Some(r),
+            Some((false, r)) => self.input.controller = Some(r),
+            None => {}
         }
         if let Some(p) = self.clean.plan.poll() {
             self.clean.loaded = Some(p);

@@ -617,6 +617,15 @@ pub struct ProfileState {
     pub applied: bool,
 }
 
+/// Controller & input > Input test: the running test (true = mouse) and the last result of each.
+#[derive(Default)]
+pub struct InputTestState {
+    pub job: Job<(bool, Result<crate::optimizer::input::Rate, String>)>,
+    pub mouse_running: bool,
+    pub mouse: Option<Result<crate::optimizer::input::Rate, String>>,
+    pub controller: Option<Result<crate::optimizer::input::Rate, String>>,
+}
+
 /// Network > Test.
 #[derive(Default)]
 pub struct NetTestState {

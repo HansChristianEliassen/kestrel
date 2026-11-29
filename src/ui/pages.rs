@@ -88,8 +88,45 @@ impl App {
     }
 
     pub(crate) fn input_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Controller & input", "Mouse and controller settings.");
+        page_header(ui, "Controller & input", "Test your mouse and controller, and their settings.");
+        self.input_test(ui);
         self.settings_list(ui, Page::Input);
+    }
+
+    /// Mouse polling rate and controller report rate, measured while the user moves them. Read-only.
+    fn input_test(&mut self, ui: &mut Ui) {
+        use crate::optimizer::input;
+        let busy = self.input.job.running();
+        let mut start = None;
+        section(ui, "Input test", |_| {});
+        group(ui, |ui| {
+            let rows = [
+                (true, "Mouse polling rate", "Test mouse", "Move the mouse quickly in circles…", &self.input.mouse),
+                (false, "Controller report rate", "Test controller", "Move both sticks…", &self.input.controller),
+            ];
+            for (i, (mouse, title, label, doing, last)) in rows.into_iter().enumerate() {
+                let (lead, desc) = match last {
+                    None if mouse => (None, format!("How often your mouse reports to Windows. Click Test mouse, then move it quickly in circles for {} seconds.", input::SECONDS)),
+                    None => (None, format!("How often an Xbox-style controller reports to Windows. Click Test controller, then keep moving both sticks for {} seconds.", input::SECONDS)),
+                    Some(Err(e)) => (Some(Status::Caution), e.clone()),
+                    Some(Ok(r)) => (
+                        Some(if r.steady_pct >= 85 { Status::Ok } else { Status::Caution }),
+                        if mouse { input::mouse_text(r) } else { input::controller_text(r) },
+                    ),
+                };
+                setting_row_note(ui, i, lead, RichText::new(title).color(TEXT), &desc, None, |ui| {
+                    if busy && self.input.mouse_running == mouse {
+                        progress(ui, doing);
+                    } else if button(ui, !busy, label).clicked() {
+                        start = Some(mouse);
+                    }
+                });
+            }
+        });
+        if let Some(mouse) = start {
+            self.input.mouse_running = mouse;
+            self.input.job.start(ui.ctx(), move || (mouse, if mouse { input::mouse() } else { input::controller() }));
+        }
     }
 
     pub(crate) fn tools_page(&mut self, ui: &mut Ui) {

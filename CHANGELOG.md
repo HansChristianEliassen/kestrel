@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.35.0: Input test
+**Controller & input > Input test** measures what your mouse and controller send to Windows. Click a Test button and move the mouse or the sticks for 5 seconds. Read-only: nothing is changed.
+- **Mouse polling rate:** how many movement reports per second reach Windows (125, 500, 1000 Hz and up), and how steady the rate is while you move. Kestrel explains what the number means:
+  - **125–250 Hz on a gaming mouse** adds up to 8 ms of input delay; set 1000 Hz in the mouse's own software.
+  - **4000 Hz and up** can cost processor time and cause stutter in some games.
+  - **An unsteady rate** usually means lost reports: for a wireless receiver, move it closer and away from USB 3 ports and the router; for a wired mouse, try a port on the back of the PC.
+- **Controller report rate:** reports per second from Xbox-style (XInput) controllers, and how steady they are, with the same kind of advice. PlayStation and Switch controllers show up only through Steam Input or DS4Windows.
+- With several mice connected, the one you move is measured.
+
 ## 0.34.0: Know your screen and shaders
 Three new checks. All are read-only: Kestrel reports and links to the right place, and changes nothing.
 - **HDR and colour (GPU page and Health):** for each screen, whether HDR is on, the colour depth and how colour is sent.
