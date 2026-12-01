@@ -117,6 +117,21 @@ pub fn categories() -> Vec<Category> {
     for c in ["Cache", "Code Cache", "GPUCache"] {
         apps.push(src(roaming.join("discord").join(c), Any).blocked_by("discord.exe", "Discord"));
     }
+    // Spotify's streamed-song cache is "Data"; downloaded songs live in "Storage" and are never touched.
+    for dir in [local.join("Spotify"), local.join(r"Packages\SpotifyAB.SpotifyMusic_zpdnekdrzrea0\LocalCache\Spotify")] {
+        for c in [r"Data", r"Default\Cache", r"Default\Code Cache", r"Default\GPUCache"] {
+            apps.push(src(dir.join(c), Any).blocked_by("spotify.exe", "Spotify"));
+        }
+    }
+    // The folders Blizzard and Epic support tell users to delete when the launcher misbehaves.
+    for c in ["Cache", "BrowserCaches"] {
+        apps.push(src(local.join("Battle.net").join(c), Any).blocked_by("battle.net.exe", "Battle.net"));
+    }
+    for dir in subdirs(&local.join(r"EpicGamesLauncher\Saved")) {
+        if dir.file_name().is_some_and(|n| n.to_string_lossy().starts_with("webcache")) {
+            apps.push(src(dir, Any).blocked_by("epicgameslauncher.exe", "Epic Games Launcher"));
+        }
+    }
 
     vec![
         cat(
@@ -179,7 +194,7 @@ pub fn categories() -> Vec<Category> {
         ),
         cat(
             "Application caches",
-            "Web caches of Windows, Steam and Discord. Each app's cache is skipped while that app is running.",
+            "Web and streaming caches of Windows, Steam, Discord, Spotify, Battle.net and Epic. Downloaded songs are kept. Each app's cache is skipped while that app is running.",
             true,
             apps,
         ),

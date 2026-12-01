@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0: Spotify and launcher caches
+- **Clean up > Application caches now clears Spotify, Battle.net and the Epic Games Launcher too.** These build up hundreds of megabytes over time. Spotify's cache of streamed songs is cleared for both the normal and the Microsoft Store version. Songs you downloaded are kept. For Battle.net and Epic, Kestrel clears the launcher web caches their own support pages tell you to delete.
+- As with Steam and Discord, each app's cache is skipped while that app is running. Close it and scan again to include it.
+
 ## 0.38.0: Crash log, Remove Kestrel and search
 - **Search settings:** a search box at the top of every page. Type "mouse", "NVIDIA", "power" or "privacy" and every matching switch shows up, grouped by the page it lives on, as the same switch you can flip right there. "Open page" takes you to it. Clear the box to go back.
 - **Settings > Remove Kestrel:** puts back everything Kestrel changed (as Restore everything does), then deletes its folder in `%LOCALAPPDATA%\Kestrel` (settings, backups, history, measurements, kept NVIDIA drivers), the desktop shortcut and the Start with Windows entry, and closes. `kestrel.exe` stays for you to delete.
