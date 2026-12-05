@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.39.1: ASUS Update Check
+- **Windows > Services now lists ASUS Update Check** on PCs that have it. ASUS's motherboard drivers install it to check for ASUS software updates every time Windows starts. Kestrel sets it to start only when needed (Manual), like other apps' updaters, never Disabled. You lose ASUS update notifications; Armoury Crate still updates when you open it. Restore everything puts it back.
+
 ## 0.39.0: Spotify and launcher caches
 - **Clean up > Application caches now clears Spotify, Battle.net and the Epic Games Launcher too.** These build up hundreds of megabytes over time. Spotify's cache of streamed songs is cleared for both the normal and the Microsoft Store version. Songs you downloaded are kept. For Battle.net and Epic, Kestrel clears the launcher web caches their own support pages tell you to delete.
 - As with Steam and Discord, each app's cache is skipped while that app is running. Close it and scan again to include it.

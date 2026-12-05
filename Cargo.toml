@@ -1,6 +1,6 @@
 [package]
 name = "kestrel"
-version = "0.39.0"
+version = "0.39.1"
 edition = "2021"
 description = "Lightweight Windows cleaner and gaming optimizer"
 license = "PolyForm-Noncommercial-1.0.0"

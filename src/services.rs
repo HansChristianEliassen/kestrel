@@ -191,6 +191,14 @@ const DEFS: &[Def] = &[
     ),
     def(&["brave", "bravem"], "Brave Update", "Nothing; Brave still updates on its own schedule.", Apps, Manual),
     def(&["AdobeARMservice"], "Adobe Acrobat Update", "Nothing; Acrobat still updates when you open it.", Apps, Manual),
+    // Installed with ASUS motherboard drivers; it only checks for ASUS software updates at startup.
+    def(
+        &["AsusUpdateCheck"],
+        "ASUS Update Check",
+        "ASUS update notifications; Armoury Crate still updates when you open it.",
+        Apps,
+        Manual,
+    ),
     def(&["TeamViewer"], "TeamViewer", "Incoming remote connections until you open TeamViewer.", Apps, Manual),
     def(&["AnyDesk"], "AnyDesk", "Incoming remote connections until you open AnyDesk.", Apps, Manual),
 ];
@@ -518,5 +526,14 @@ mod tests {
         let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(!real_printers(names(&["Microsoft Print to PDF", "Microsoft XPS Document Writer", "OneNote (Desktop)", "Fax"])));
         assert!(real_printers(names(&["Microsoft Print to PDF", "HP LaserJet 1020"])));
+    }
+
+    #[test]
+    #[ignore = "reads this PC's services"]
+    fn live_candidates() {
+        for c in candidates() {
+            let states: Vec<String> = c.services.iter().map(|(n, s)| format!("{n} {}", s.label())).collect();
+            eprintln!("{:<45} {}  ({})", c.title, if c.applied() { "off" } else { "ON " }, states.join(", "));
+        }
     }
 }
