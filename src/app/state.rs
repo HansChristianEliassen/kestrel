@@ -10,7 +10,6 @@ use crate::optimizer::Tweak;
 use crate::startup::StartupEntry;
 use crate::uninstaller::InstalledApp;
 use crate::upgrade::apps::AppUpdate;
-use crate::upgrade::drivers::DriverUpdate;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
@@ -204,8 +203,12 @@ pub enum Action {
     ApplyFixes(Vec<crate::optimizer::advice::Fix>),
     /// Reverts the fixes applied from the last measurement.
     UndoFixes(Vec<crate::optimizer::advice::Fix>),
-    /// Restore point first, then download and install these drivers from Windows Update.
-    InstallDrivers(Vec<DriverUpdate>),
+    /// Apps > Drivers: restore point first, then these drivers (Windows Update installs its own; Kestrel the Catalog ones).
+    InstallDrivers(Vec<(crate::upgrade::devices::Device, crate::upgrade::devices::Candidate)>),
+    /// Apps > Drivers: put back the driver a device had before Kestrel changed it (instance id).
+    RevertDriver(String),
+    /// Apps > Drivers > Chipset: restore point, then run this AMD Chipset Software file (signature checked first).
+    InstallAmdPackage(std::path::PathBuf),
     /// Windows > Performance: the profile items to apply.
     ApplyProfile(Vec<crate::optimizer::profiles::Item>),
     /// GPU > Driver Optimizer: build the stripped package and install it.
@@ -252,6 +255,7 @@ pub enum AppsTab {
     Installed,
     Get,
     Updates,
+    Drivers,
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -415,7 +419,8 @@ pub fn tweak_status() -> TweakStatus {
 }
 
 /// Puts back the saved originals of `tweaks`; with `everything`, also startup apps, services, a clean test,
-/// profiles, per-game settings, refresh rates and the NVIDIA telemetry block. One line per item, "✖" on failure.
+/// profiles, per-game settings, refresh rates, the NVIDIA telemetry block and device drivers Kestrel installed.
+/// One line per item, "✖" on failure.
 pub fn restore(tweaks: &[Tweak], everything: bool) -> Vec<String> {
     let mut lines: Vec<String> = tweaks
         .iter()
@@ -433,6 +438,7 @@ pub fn restore(tweaks: &[Tweak], everything: bool) -> Vec<String> {
         lines.extend(crate::optimizer::gaming::restore_all_games());
         lines.extend(crate::optimizer::health::restore_displays());
         lines.extend(crate::nvdriver::telemetry::restore());
+        lines.extend(crate::upgrade::devices::restore_all());
     }
     lines
 }
@@ -661,12 +667,23 @@ pub struct UpgradeState {
     pub queue: Vec<String>,
     pub queue_pos: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     pub cancel_queue: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    pub drivers: Option<Vec<DriverUpdate>>,
-    pub drivers_job: Job<Result<Vec<DriverUpdate>, String>>,
+    /// Apps > Drivers: every device and the newer drivers found, from the last check (None until then).
+    pub devices: Option<Vec<crate::upgrade::devices::Found>>,
+    /// What couldn't be checked in the last scan (Windows Update or the Catalog unreachable).
+    pub device_notes: Vec<String>,
+    pub device_scan: Job<(Vec<crate::upgrade::devices::Found>, Vec<String>)>,
+    /// Scan progress: devices looked up so far, and how many will be.
+    pub scan_done: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    pub scan_total: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Instance ids ticked for Install selected.
     pub drivers_selected: std::collections::HashSet<String>,
     /// (result lines, restart needed)
     pub driver_install: Job<Result<(Vec<String>, bool), String>>,
     pub restart_needed: bool,
+    /// Devices whose driver Kestrel changed: (instance id, original driver version). Re-read after changes.
+    pub driver_backups: Option<Vec<(String, String)>>,
+    /// Processor maker, board and chipset; read when the Drivers tab first shows.
+    pub platform: Option<crate::upgrade::chipset::Platform>,
     /// Graphics adapters: (name, driver version, age in months). Read when the page opens.
     pub gpus: Vec<(String, String, Option<i32>)>,
     /// Date Windows Update resumes (YYYY-MM-DD), while paused. Read when the page opens.

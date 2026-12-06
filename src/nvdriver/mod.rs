@@ -208,12 +208,18 @@ pub fn signature_status(path: &Path) -> Result<(String, String), String> {
 
 /// Windows' Authenticode check: a valid signature whose signer is NVIDIA Corporation.
 pub fn verify_signature(path: &Path) -> Result<(), String> {
+    verify_signer(path, "O=NVIDIA Corporation", "NVIDIA")
+}
+
+/// Windows' Authenticode check: a valid signature whose signer subject contains `org` (like
+/// "O=Advanced Micro Devices"); `maker` names the company in messages.
+pub fn verify_signer(path: &Path, org: &str, maker: &str) -> Result<(), String> {
     let (status, subject) = signature_status(path)?;
     if status != "Valid" {
-        return Err(format!("The file's digital signature isn't valid ({status}). Use a driver downloaded from nvidia.com."));
+        return Err(format!("The file's digital signature isn't valid ({status}). Download it again from {maker}'s own site."));
     }
-    if !subject.contains("O=NVIDIA Corporation") {
-        return Err("The file isn't signed by NVIDIA.".into());
+    if !subject.contains(org) {
+        return Err(format!("The file isn't signed by {maker}, so Kestrel won't run it."));
     }
     Ok(())
 }

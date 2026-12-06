@@ -12,10 +12,11 @@ pub struct DriverUpdate {
     /// Windows Update's UpdateID (a GUID).
     pub id: String,
     pub title: String,
-    pub class: String,
     pub maker: String,
     pub date: String,
-    pub size: u64,
+    /// The hardware ID Windows Update matched, so the offer can be shown on its device. The search returns
+    /// optional drivers (the ones Windows doesn't install by itself) too.
+    pub hwid: String,
 }
 
 const APP_ID: &str = "Kestrel";
@@ -62,14 +63,12 @@ pub fn available() -> Result<Vec<DriverUpdate>, String> {
             let Ok(id) = u.Identity().and_then(|x| x.UpdateID()) else { continue };
             let d = u.cast::<IWindowsDriverUpdate>().ok();
             let s = |r: windows::core::Result<BSTR>| r.map(|b| b.to_string()).unwrap_or_default();
-            let size = u.MaxDownloadSize().map(|d| d.Anonymous2.Lo64).unwrap_or(0);
             out.push(DriverUpdate {
                 id: id.to_string(),
                 title: s(u.Title()),
-                class: d.as_ref().map(|d| s(d.DriverClass())).unwrap_or_default(),
                 maker: d.as_ref().map(|d| s(d.DriverManufacturer())).unwrap_or_default(),
                 date: d.as_ref().and_then(|d| d.DriverVerDate().ok()).map(ole_date).unwrap_or_default(),
-                size,
+                hwid: d.as_ref().map(|d| s(d.DriverHardwareID())).unwrap_or_default(),
             });
         }
     }

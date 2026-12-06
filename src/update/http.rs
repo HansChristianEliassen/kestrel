@@ -40,6 +40,11 @@ struct Response {
 
 /// Sends a GET to an https:// URL. With `follow` off, redirects come back as 3xx with a Location header.
 fn get(url: &str, follow: bool) -> Result<Response, String> {
+    send(url, follow, None)
+}
+
+/// A GET, or a POST of `form` (already URL-encoded) when one is given.
+fn send(url: &str, follow: bool, form: Option<&str>) -> Result<Response, String> {
     let rest = url.strip_prefix("https://").ok_or("Only https:// addresses are allowed.")?;
     let (host, path) = rest.split_once('/').map_or((rest, "/".to_string()), |(h, p)| (h, format!("/{p}")));
     let ua = HSTRING::from(format!("Kestrel/{}", env!("CARGO_PKG_VERSION")));
@@ -51,7 +56,7 @@ fn get(url: &str, follow: bool) -> Result<Response, String> {
         let request = handle(
             WinHttpOpenRequest(
                 connect.0,
-                w!("GET"),
+                if form.is_some() { w!("POST") } else { w!("GET") },
                 &HSTRING::from(path),
                 PCWSTR::null(),
                 PCWSTR::null(),
@@ -65,8 +70,15 @@ fn get(url: &str, follow: bool) -> Result<Response, String> {
                 .map_err(|e| e.message())?;
         }
         // Following redirects is limited to https: WinHTTP's default policy refuses https-to-http.
-        WinHttpSendRequest(request.0, None, None, 0, 0, 0)
-            .and_then(|()| WinHttpReceiveResponse(request.0, std::ptr::null_mut()))
+        let sent = match form {
+            Some(body) => {
+                let headers: Vec<u16> = "Content-Type: application/x-www-form-urlencoded".encode_utf16().collect();
+                let len = body.len() as u32;
+                WinHttpSendRequest(request.0, Some(&headers), Some(body.as_ptr().cast()), len, len, 0)
+            }
+            None => WinHttpSendRequest(request.0, None, None, 0, 0, 0),
+        };
+        sent.and_then(|()| WinHttpReceiveResponse(request.0, std::ptr::null_mut()))
             .map_err(|e| format!("Couldn't reach {host}. Check your internet connection. ({})", e.message().trim()))?;
         let status = number(&request, WINHTTP_QUERY_STATUS_CODE).unwrap_or(0);
         Ok(Response { request, _connect: connect, _session: session, status })
@@ -149,7 +161,15 @@ pub fn download(url: &str, max: u64, done: &AtomicU64, total: &AtomicU64) -> Res
 
 /// A small text response (lookups), refusing anything over `max` bytes.
 pub fn get_text(url: &str, max: u64) -> Result<String, String> {
-    let r = get(url, true)?;
+    text(get(url, true)?, max)
+}
+
+/// POSTs a URL-encoded form and returns the small text answer, refusing anything over `max` bytes.
+pub fn post_form(url: &str, body: &str, max: u64) -> Result<String, String> {
+    text(send(url, true, Some(body))?, max)
+}
+
+fn text(r: Response, max: u64) -> Result<String, String> {
     if r.status != 200 {
         return Err(format!("The server answered with status {}.", r.status));
     }

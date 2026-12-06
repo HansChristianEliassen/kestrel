@@ -22,6 +22,7 @@ Done so far:
 - 0.28 "One NVIDIA gaming profile": one global driver profile instead of per-game settings, the driver's own telemetry blocked in the hosts file with a live check, and rollback to the previous stripped driver.
 
 - 0.32 "End task and classic right-click menu", 0.33 "Desktop shortcut".
+- 0.40 "Drivers": Apps > Drivers, an SDIO-style device list with official drivers only (Windows Update incl. optional, Microsoft Update Catalog), Microsoft-signed, restore point, Revert per device through Windows' Roll Back Driver. Chipset and motherboard rows: the board and chipset from SMBIOS, AMD Chipset Software checked (AMD signature) and run from the file the user downloads (AMD forbids automated downloads), with every driver it changes recorded for Revert (a snapshot before, reconciled after it closes and after the next restart); Intel through the Catalog plus a link to Intel DSA; the board maker's support page.
 - 0.38 "Crash log, Remove Kestrel and search": crash.txt from a panic hook (in Copy diagnostics, and copied for Report a problem), Remove Kestrel (refuses while any original is still saved, or a game-settings preset is on), a settings search in the top bar, and switches that need administrator rights shown locked with a Restart as administrator note.
 - 0.37 "Your setup in a file": Export my setup and Import a setup (Settings), with a review list of only what differs on the new PC; sounds when Measure starts and stops recording. Not in the file: per-game switches and game-settings presets (tied to each game's install path).
 - 0.36 "Which driver caused the hitch": a DPC/interrupt trace (system-logger ETW session) during Measure, matched to the 10 worst frames on the QPC clock, with advice per kind of driver. Learned: a system-logger session gets no kernel image rundown, so drivers are named through `EnumDeviceDrivers` (debug privilege on 24H2+). Limits: KMDF drivers' DPCs show as Wdf01000.sys (as in LatencyMon), and it hasn't yet been run during a real game.
@@ -154,7 +155,7 @@ The guiding rules stay:
   - **Publish Kestrel to winget** (`winget install Kestrel`), a small manifest PR to winget-pkgs.
 
 ## Researched and rejected (consistent with COMPETITORS.md)
-- **Third-party driver updaters and driver cleaners (DDU):** mismatched drivers, and a high risk if run wrongly.
+- **Third-party driver updaters and driver cleaners (DDU), including SDIO-style driver packs:** mismatched drivers, packs assembled by third parties, and a high risk if run wrongly. Kestrel's Apps > Drivers (0.40) does the SDIO-style job with official, Microsoft-signed drivers only.
 - **Disabling Windows Update entirely, removing Edge, aggressive debloat or stopping services:** documented breakage, with security costs.
 - **GPU overclocking or undervolting (Afterburner):** a hardware risk, and the vendor apps do it.
 - **CPU/GPU temperature monitoring:** needs a kernel driver (WinRing0 has known vulnerabilities). GPU temperatures could come later from NVAPI/ADL, but are out of scope now.

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.40.0: Drivers
+**Apps > Drivers** replaces the short Windows Update list with a full driver check, like Snappy Driver Installer but with official drivers only.
+- **Every device on this PC** with its current driver, the way Device Manager sees them. Devices without a driver are listed first.
+- **Newer drivers from two official sources:** Windows Update, including the optional drivers Windows doesn't install by itself, and the Microsoft Update Catalog, which has many newer drivers Windows Update doesn't offer automatically (network, Wi-Fi, Bluetooth, audio, chipset parts). On a fresh PC it found a newer Realtek 2.5GbE network driver than Windows had installed.
+- **Safe picks are ticked for you:** a newer driver from the maker that already supplies the device's driver, or one replacing Windows' generic driver. Storage controllers, disks and other system-critical devices are never ticked and carry a warning.
+- **Checked before installing:** Kestrel downloads the driver from Microsoft, unpacks it with Windows' own tool, checks that it lists your exact device and that Windows confirms Microsoft's hardware program signed it. Windows still refuses a driver it ranks lower than the current one.
+- **One Install with a restore point,** and **Revert** for every device Kestrel changed, using Windows' own Roll Back Driver. Restore everything and Remove Kestrel roll them back too. Kestrel never restarts the PC.
+- **Network:** Kestrel contacts Microsoft only when you click Check for drivers. The Catalog refuses quick bursts of searches, so the check is paced (a few minutes), searches each chip once and skips devices that only ever use Windows' own drivers. If Microsoft still refuses, Kestrel says so instead of reporting "up to date".
+- **Chipset and motherboard,** at the top of the tab. Kestrel reads your board and its chipset from the firmware (for example ASUS TUF GAMING B650-PLUS WIFI, AMD B650):
+  - **AMD:** a link to AMD's page for your exact chipset, and **Install a downloaded file…**. AMD doesn't allow apps to download its chipset package, so you download it; Kestrel checks that AMD signed it, makes a restore point, saves every device's current driver, and runs AMD's installer. Every driver it changes shows under Changed by Kestrel with Revert, also when the changes land after the restart AMD asks for.
+  - **Intel:** Intel's chipset parts are checked with the other devices; a link opens Intel Driver & Support Assistant.
+  - **Your board maker's support page** (ASUS, MSI, Gigabyte, ASRock) for BIOS updates and the maker's own tools.
+- The graphics driver section moved here from Updates. The NVIDIA driver keeps its own page, GPU > Driver Optimizer.
+- No third-party driver sources or driver packs, ever.
+
 ## 0.39.1: ASUS Update Check
 - **Windows > Services now lists ASUS Update Check** on PCs that have it. ASUS's motherboard drivers install it to check for ASUS software updates every time Windows starts. Kestrel sets it to start only when needed (Manual), like other apps' updaters, never Disabled. You lose ASUS update notifications; Armoury Crate still updates when you open it. Restore everything puts it back.
 

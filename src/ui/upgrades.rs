@@ -1,5 +1,5 @@
-//! Updates page: app updates (winget) and driver updates (Windows Update), plus the graphics driver's age.
-//! Kestrel's own updates live in Settings > Updates.
+//! Updates page: app updates (winget) and pausing Windows Update; the graphics driver's age (shown on the Drivers
+//! tab). Kestrel's own updates live in Settings > Updates, device drivers on Apps > Drivers (`drivers.rs`).
 
 use std::collections::HashSet;
 use std::sync::atomic::Ordering::Relaxed;
@@ -11,11 +11,10 @@ use crate::app::state::UpgradeState;
 use crate::app::state::{Action, Confirm};
 use crate::app::App;
 use crate::optimizer::health::{driver_age, gpu_vendor};
-use crate::system::{open_uri, relaunch_as_admin};
+use crate::system::open_uri;
 use crate::upgrade::apps::{AppUpdate, POPULAR};
-use crate::upgrade::drivers::DriverUpdate;
 
-fn plural(n: usize, one: &str) -> String {
+pub(super) fn plural(n: usize, one: &str) -> String {
     format!("{n} {one}{}", if n == 1 { "" } else { "s" })
 }
 
@@ -28,23 +27,6 @@ fn apps_confirm(apps: Vec<AppUpdate>) -> Confirm {
         (format!("Update {} apps?", apps.len()), format!("{}\n\nThey update one after another. {how}", list.join("\n")))
     };
     Confirm { title, body, warning: None, ok: "Update", action: Action::UpdateApps(apps) }
-}
-
-fn drivers_confirm(drivers: Vec<DriverUpdate>) -> Confirm {
-    let list: Vec<String> = drivers.iter().map(|d| format!("• {}", d.title)).collect();
-    Confirm {
-        title: if drivers.len() == 1 { "Install this driver?".into() } else { format!("Install {} drivers?", drivers.len()) },
-        body: format!(
-            "{}\n\nKestrel creates a restore point, then Windows Update downloads and installs the driver{}. Installing accepts each driver's license. \
-             This can take several minutes; the screen may flicker while a display driver installs.\n\n\
-             If a device misbehaves afterwards, roll its driver back in Device Manager (the device's Properties > Driver > Roll Back Driver) or use System Restore.",
-            list.join("\n"),
-            if drivers.len() == 1 { "" } else { "s" }
-        ),
-        warning: Some("Windows may need a restart to finish. Kestrel never restarts the PC for you.".into()),
-        ok: "Install",
-        action: Action::InstallDrivers(drivers),
-    }
 }
 
 /// Progress of the winget queue (updates or Get apps installs), with "Cancel the rest".
@@ -91,14 +73,14 @@ fn install_confirm(apps: Vec<AppUpdate>) -> Confirm {
 }
 
 /// A ticked/unticked change from a row's checkbox.
-fn tick(ui: &mut Ui, selected: &HashSet<String>, id: &str, enabled: bool, toggled: &mut Option<(String, bool)>) {
+pub(super) fn tick(ui: &mut Ui, selected: &HashSet<String>, id: &str, enabled: bool, toggled: &mut Option<(String, bool)>) {
     let mut on = selected.contains(id);
     if ui.add_enabled_ui(enabled, |ui| checkbox(ui, &mut on, "")).inner.changed() {
         *toggled = Some((id.to_string(), on));
     }
 }
 
-fn apply_tick(set: &mut HashSet<String>, toggled: Option<(String, bool)>) {
+pub(super) fn apply_tick(set: &mut HashSet<String>, toggled: Option<(String, bool)>) {
     match toggled {
         Some((id, true)) => _ = set.insert(id),
         Some((id, false)) => _ = set.remove(&id),
@@ -200,9 +182,7 @@ impl App {
 
     pub(crate) fn upgrades_page(&mut self, ui: &mut Ui) {
         self.app_updates(ui);
-        self.driver_updates(ui);
         self.windows_update(ui);
-        self.graphics_driver(ui);
     }
 
     /// Pause / resume, exactly as Settings > Windows Update does it.
@@ -386,131 +366,7 @@ impl App {
         }
     }
 
-    fn driver_updates(&mut self, ui: &mut Ui) {
-        let admin = self.admin;
-        let up = &mut self.upgrades;
-        let (checking, installing) = (up.drivers_job.running(), up.driver_install.running());
-        let busy = checking || installing;
-        let mut check = false;
-        section(ui, "Drivers", |ui| {
-            if checking && up.drivers.is_some() {
-                progress(ui, "Checking");
-            } else if up.drivers.is_some() && !installing {
-                check = link(ui, "Check again").clicked();
-            }
-        });
-        if up.restart_needed {
-            info_bar(ui, Status::Caution, "Restart Windows to finish installing drivers.", |_| {});
-            ui.add_space(S2);
-        }
-        if installing {
-            info_bar(
-                ui,
-                Status::Neutral,
-                "Creating a restore point, then downloading and installing from Windows Update. This can take several minutes.",
-                |ui| {
-                    ui.add(eframe::egui::Spinner::new().size(14.0).color(TEXT_2));
-                },
-            );
-            ui.add_space(S2);
-        }
-        let can_install = admin && !busy;
-        let mut restart = false;
-        if !admin && up.drivers.as_ref().is_some_and(|l| !l.is_empty()) {
-            info_bar(ui, Status::Neutral, "Installing drivers needs administrator rights.", |ui| {
-                restart = row_button(ui, true, "Restart as administrator").clicked();
-            });
-            ui.add_space(S2);
-        }
-        let mut bulk = false;
-        if !up.drivers_selected.is_empty() && !busy {
-            info_bar(ui, Status::Neutral, &format!("{} selected.", plural(up.drivers_selected.len(), "driver")), |ui| {
-                bulk = row_button(ui, admin, "Install selected").clicked();
-                if row_button(ui, true, "Clear").clicked() {
-                    up.drivers_selected.clear();
-                }
-            });
-            ui.add_space(S2);
-        }
-        let mut target: Option<Vec<DriverUpdate>> = None;
-        let mut toggled = None;
-        group(ui, |ui| match &up.drivers {
-            None if checking => row(ui, 0, |ui| progress(ui, "Asking Windows Update for drivers. This can take a minute…")),
-            None => {
-                setting_row(
-                    ui,
-                    0,
-                    RichText::new("Not checked yet").color(TEXT),
-                    "Windows Update offers drivers that Microsoft has certified and matched to this PC's hardware. Checking only looks.",
-                    |ui| check = accent_button(ui, true, "Check Windows Update").clicked(),
-                );
-            }
-            Some(list) if list.is_empty() => {
-                empty_state(ui, "No driver updates", "Windows Update has no newer drivers for this PC's hardware.")
-            }
-            Some(list) => {
-                for (i, d) in list.iter().enumerate() {
-                    row(ui, i, |ui| {
-                        ui.horizontal(|ui| {
-                            tick(ui, &up.drivers_selected, &d.id, !busy, &mut toggled);
-                            let left = ui.available_width() - 90.0;
-                            ui.allocate_ui_with_layout(vec2(left, 0.0), eframe::egui::Layout::top_down(eframe::egui::Align::Min), |ui| {
-                                ui.set_width(left);
-                                ui.add(Label::new(RichText::new(&d.title).color(TEXT)).truncate());
-                                let meta: Vec<String> = [
-                                    d.class.clone(),
-                                    d.maker.clone(),
-                                    d.date.clone(),
-                                    if d.size > 0 { fmt_bytes(d.size) } else { String::new() },
-                                ]
-                                .into_iter()
-                                .filter(|s| !s.is_empty())
-                                .collect();
-                                caption(ui, meta.join(" · "));
-                            });
-                            ui.with_layout(eframe::egui::Layout::right_to_left(eframe::egui::Align::Center), |ui| {
-                                let r = row_button(ui, can_install, "Install");
-                                if r.on_disabled_hover_text(if admin {
-                                    "Wait for the current check or install."
-                                } else {
-                                    "Needs administrator rights."
-                                })
-                                .clicked()
-                                {
-                                    target = Some(vec![d.clone()]);
-                                }
-                            });
-                        });
-                    });
-                }
-            }
-        });
-        ui.add_space(S2);
-        caption(
-            ui,
-            "Monitors, chipsets and other devices get their drivers here too. A monitor's driver only names the screen and its color profile, so there's no speed to gain from it.",
-        );
-        apply_tick(&mut up.drivers_selected, toggled);
-        if bulk {
-            if let Some(list) = &up.drivers {
-                let picked: Vec<DriverUpdate> = list.iter().filter(|d| up.drivers_selected.contains(&d.id)).cloned().collect();
-                target = (!picked.is_empty()).then_some(picked);
-            }
-        }
-        if check {
-            self.check_driver_updates(ui.ctx());
-        }
-        if restart {
-            if let Err(e) = relaunch_as_admin("updates") {
-                self.show_error("Restart as administrator", e);
-            }
-        }
-        if let Some(drivers) = target {
-            self.confirm = Some(drivers_confirm(drivers));
-        }
-    }
-
-    fn graphics_driver(&mut self, ui: &mut Ui) {
+    pub(crate) fn graphics_driver(&mut self, ui: &mut Ui) {
         section(ui, "Graphics driver", |_| {});
         group(ui, |ui| {
             if self.upgrades.gpus.is_empty() {

@@ -4,6 +4,7 @@ mod analysis;
 mod cleantest;
 pub mod components;
 mod driver;
+mod drivers;
 mod game_settings;
 mod gamemode;
 mod games;
@@ -426,7 +427,8 @@ impl App {
         let (mut windows, mut updates, mut clean) = (false, false, false);
         // Counts from the last check on Apps > Updates; Kestrel never checks in the background.
         let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
-        let (apps, drivers) = (self.upgrades.apps.as_ref().map(Vec::len), self.upgrades.drivers.as_ref().map(Vec::len));
+        let drivers = self.upgrades.devices.as_ref().map(|all| all.iter().filter(|f| !f.candidates.is_empty()).count());
+        let apps = self.upgrades.apps.as_ref().map(Vec::len);
         let latest = match (apps, drivers) {
             (None, None) => "Not checked yet".to_string(),
             (Some(0) | None, Some(0) | None) => "Everything checked is up to date".to_string(),
@@ -941,10 +943,15 @@ fn uninstall_confirm(apps: Vec<InstalledApp>) -> Confirm {
 impl App {
     pub(crate) fn apps_page(&mut self, ui: &mut Ui) {
         page_header(ui, "Apps", "You confirm every change.");
-        pivot(ui, &mut self.apps.tab, &[(AppsTab::Installed, "Installed"), (AppsTab::Get, "Get apps"), (AppsTab::Updates, "Updates")]);
+        pivot(
+            ui,
+            &mut self.apps.tab,
+            &[(AppsTab::Installed, "Installed"), (AppsTab::Get, "Get apps"), (AppsTab::Updates, "Updates"), (AppsTab::Drivers, "Drivers")],
+        );
         match self.apps.tab {
             AppsTab::Get => return self.get_apps_tab(ui),
             AppsTab::Updates => return self.upgrades_page(ui),
+            AppsTab::Drivers => return self.drivers_tab(ui),
             AppsTab::Installed => {}
         }
         let busy = self.apps.load.running() || self.apps.uninstall.running();

@@ -1,0 +1,14 @@
+        function goToDetails(updateID) {
+            var windowName = updateID.replace(/-/g, Microsoft.UpdateServices.Catalog.Constants.EmptyString);
+            var qs = new Microsoft.UpdateServices.Catalog.QueryString(window.location.search);
+    <div id="ctl00_catalogBody_noResults" class="noResultsSpacing">
+        <span>Search tips:</span>
+        <div class="listUnOrdered">
+            <span class="listItem">Check the spelling of your search terms</span>
+            <span class="listItem">Try rephrasing or broadening your search</span>
+            <span class="listItem">Try using different keywords</span>
+        </div>
+    </div>
+    <div id="tableContainer" class="resultsBackGround">
+        
+    </div>

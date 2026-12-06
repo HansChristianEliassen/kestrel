@@ -24,7 +24,7 @@ Toolchain: `stable-x86_64-pc-windows-gnu` (no `dlltool`; `.cargo/config.toml` ha
 - **Never let users break Windows, games or anti-cheat.** The users only game: Xbox/Game Pass, Bluetooth, audio, camera, SSDP/UPnP, Search, Update, launchers, drivers, every anti-cheat service, Defender and CPU vulnerability protections are never offered for disabling or removal.
 - **Destructive actions get a confirmation** that names exactly what changes. Deletion goes through the handle-based path in `cleaner/cleanup.rs`, which checks that the file still resolves inside the scanned folder, follows no links, and skips files in use.
 - **Prefer native APIs** over spawning PowerShell, and spawn no shells with user-controlled strings. Validate ids such as winget package ids, and never elevate silently.
-- **No new network access.** The only allowed network use is the opt-in update check to github.com.
+- **No new network access.** Kestrel goes online only when the user clicks for it, and only to: github.com (the opt-in update check), Microsoft (Windows Update, `www.catalog.update.microsoft.com`, `*.download.windowsupdate.com` for Apps > Drivers), the GPU makers' official sites (nvidia.com for the Driver Optimizer), winget's sources, and the ICMP connection test. Anything else needs the user's OK first. Drivers come only from official sources signed by Microsoft's hardware program; never third-party driver packs.
 - **UI:** follow DESIGN.md. That means lists not cards, one accent button per screen, Semibold never Bold, status as a dot and a word, 32 px controls, and no emoji.
 - **Wording:** plain, short sentences for gamers, not jargon. Say what will happen.
 

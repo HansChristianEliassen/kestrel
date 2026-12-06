@@ -540,9 +540,14 @@ impl App {
         }
     }
 
+    /// Apps > Drivers: every device, Windows Update's offers and the Microsoft Update Catalog (only on a click).
     pub(crate) fn check_driver_updates(&mut self, ctx: &egui::Context) {
-        if !self.upgrades.drivers_job.running() && !self.upgrades.driver_install.running() {
-            self.upgrades.drivers_job.start(ctx, upgrade::drivers::available);
+        let up = &mut self.upgrades;
+        if !up.device_scan.running() && !up.driver_install.running() {
+            up.scan_done.store(0, std::sync::atomic::Ordering::Relaxed);
+            up.scan_total.store(0, std::sync::atomic::Ordering::Relaxed);
+            let (done, total) = (up.scan_done.clone(), up.scan_total.clone());
+            up.device_scan.start(ctx, move || upgrade::devices::scan(&done, &total));
         }
     }
 
@@ -765,18 +770,62 @@ impl App {
             Action::ApplyProfile(items) => self.profile.apply.start(ctx, move || crate::optimizer::profiles::apply(&items)),
             Action::InstallNvDriver => self.start_driver_install(ctx),
             Action::RemoveKestrel => self.start_remove(ctx),
-            Action::InstallDrivers(drivers) => {
-                let ids: Vec<String> = drivers.iter().map(|d| d.id.clone()).collect();
+            Action::InstallDrivers(picked) => {
                 self.upgrades.drivers_selected.clear();
+                self.upgrades.driver_backups = None;
                 self.upgrades.driver_install.start(ctx, move || {
+                    use upgrade::devices::{install_catalog, remember, Source};
                     // The restore point is the safety net, but a PC with System Protection off can still install.
                     let point = create_restore_point()
-                        .unwrap_or_else(|e| format!("No restore point: {e} Device Manager can still roll back each driver."));
-                    let (mut lines, reboot) = upgrade::drivers::install(&ids)?;
-                    lines.iter().for_each(|l| log(&format!("Driver update: {l}")));
-                    lines.insert(0, point);
+                        .unwrap_or_else(|e| format!("No restore point: {e} Each driver can still be reverted on this page."));
+                    let mut lines = vec![point];
+                    let mut reboot = false;
+                    // Windows Update installs its own offers; their devices' drivers are saved first so Revert works.
+                    let wu: Vec<String> = picked
+                        .iter()
+                        .filter_map(|(d, c)| match &c.source {
+                            Source::WindowsUpdate(id) => remember(d).ok().map(|()| id.clone()),
+                            Source::Catalog(_) => None,
+                        })
+                        .collect();
+                    if !wu.is_empty() {
+                        match upgrade::drivers::install(&wu) {
+                            Ok((l, r)) => {
+                                lines.extend(l);
+                                reboot |= r;
+                            }
+                            Err(e) => lines.push(format!("✖ Windows Update: {e}")),
+                        }
+                    }
+                    for (d, c) in picked.iter().filter(|(_, c)| matches!(c.source, Source::Catalog(_))) {
+                        match install_catalog(d, c) {
+                            Ok(r) => {
+                                lines.push(format!("✔ {}: driver {}", d.name, c.version));
+                                reboot |= r;
+                            }
+                            Err(e) => lines.push(format!("✖ {}: {e}", d.name)),
+                        }
+                    }
+                    lines.iter().skip(1).for_each(|l| log(&format!("Driver update: {l}")));
                     Ok((lines, reboot))
                 });
+            }
+            Action::InstallAmdPackage(exe) => {
+                self.upgrades.driver_backups = None;
+                self.upgrades.platform = None;
+                self.upgrades.driver_install.start(ctx, move || {
+                    let point = create_restore_point()
+                        .unwrap_or_else(|e| format!("No restore point: {e} Each changed driver can still be reverted on this page."));
+                    let mut lines = vec![point];
+                    lines.extend(upgrade::chipset::install_amd_package(&exe)?);
+                    Ok((lines, false))
+                });
+            }
+            Action::RevertDriver(instance) => {
+                self.upgrades.driver_backups = None;
+                self.upgrades
+                    .driver_install
+                    .start(ctx, move || upgrade::devices::revert(&instance).map(|line| (vec![format!("✔ {line}")], false)));
             }
         }
     }
@@ -963,14 +1012,16 @@ impl App {
                 Err(e) => self.show_error("Couldn't search for apps", e),
             }
         }
-        if let Some(result) = self.upgrades.drivers_job.poll() {
-            match result {
-                Ok(list) => {
-                    self.upgrades.drivers_selected.retain(|id| list.iter().any(|d| &d.id == id));
-                    self.upgrades.drivers = Some(list);
-                }
-                Err(e) => self.show_error("Couldn't check for driver updates", e),
-            }
+        if let Some((found, notes)) = self.upgrades.device_scan.poll() {
+            // Safe picks start ticked (see devices::pre_tick); the user unticks or adds the rest.
+            self.upgrades.drivers_selected = found
+                .iter()
+                .filter(|f| f.candidates.first().is_some_and(|c| upgrade::devices::pre_tick(&f.device, c)))
+                .map(|f| f.device.instance.clone())
+                .collect();
+            self.upgrades.devices = Some(found);
+            self.upgrades.device_notes = notes;
+            self.upgrades.driver_backups = None;
         }
         if let Some(result) = self.upgrades.driver_install.poll() {
             match result {
@@ -984,7 +1035,16 @@ impl App {
                 Err(e) => self.show_error("Drivers not installed", e),
             }
             self.upgrades.gpus = health::gpu_drivers();
-            self.check_driver_updates(ctx);
+            // Re-read the devices here instead of searching everything again: drop offers that aren't newer any more.
+            if let Some(found) = &mut self.upgrades.devices {
+                let fresh = upgrade::devices::list();
+                for f in found.iter_mut() {
+                    if let Some(d) = fresh.iter().find(|d| d.instance == f.device.instance) {
+                        f.device = d.clone();
+                        f.candidates.retain(|c| d.driver.as_ref().is_none_or(|x| upgrade::devices::is_newer(x, &c.date, &c.version)));
+                    }
+                }
+            }
         }
         if let Some((name, file, result)) = self.gaming.measure.poll() {
             self.gaming.measuring = None;
@@ -1207,6 +1267,10 @@ impl eframe::App for App {
                 }
                 "updates" => {
                     self.apps.tab = AppsTab::Updates;
+                    self.go(Page::Apps, ctx);
+                }
+                "drivers" => {
+                    self.apps.tab = AppsTab::Drivers;
                     self.go(Page::Apps, ctx);
                 }
                 "settings" => self.go(Page::Settings, ctx),

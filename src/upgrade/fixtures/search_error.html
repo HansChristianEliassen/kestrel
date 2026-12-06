@@ -1,0 +1,20 @@
+    <title>Microsoft Update Catalog</title>
+        function goToDetails(updateID) {
+            var windowName = updateID.replace(/-/g, Microsoft.UpdateServices.Catalog.Constants.EmptyString);
+            var qs = new Microsoft.UpdateServices.Catalog.QueryString(window.location.search);
+<div id="errorPageHeader" class="textTopTitlePadding">
+    <table id="errorPageHeaderTable" border="0" cellpadding="0" cellspacing="0">
+        <tr id="errorPageHeaderTableRow" class="contentHeaderTableRow" >
+            <td id="errorPageHeaderTableRowImage" class="contentHeaderTableColumnImage">
+                <img src="Images/decor_BigError.gif" id="ctl00_catalogBody_errorHandler_errorIconImage" class="contentHeaderImage" alt="Error" />
+            </td>
+            <td id="errorPageHeaderTableRowText">
+                <span id="ctl00_catalogBody_errorHandler_textHeaderError" class="contentPageTitle">The website has encountered a problem </span>
+            </td>
+        </tr>
+     </table>    
+</div>
+<div id="errorPageDisplayedError" class="contentHeaderErrorNumber">
+    [<span id="ctl00_catalogBody_errorHandler_textErrorNumberError" class="contentHeaderErrorNumber">Error number: </span>8024000B]
+</div>
+
