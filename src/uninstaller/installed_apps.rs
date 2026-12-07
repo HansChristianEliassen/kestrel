@@ -128,7 +128,8 @@ const PROTECTED: &[(&str, &str)] = &[
     ("defender", SECURITY),
 ];
 
-/// Store packages Microsoft preinstalls that are safe to remove (reinstallable from the Store).
+/// Store packages Microsoft preinstalls that are safe to remove (reinstallable from the Store). Microsoft's own only:
+/// third-party stubs (Spotify, Disney+, King's games) share their package id with the real app once you install it.
 const OPTIONAL: &[&str] = &[
     "microsoft.bingnews",
     "microsoft.bingweather",
@@ -157,9 +158,6 @@ const OPTIONAL: &[&str] = &[
     "microsoft.microsoft3dviewer",
     "microsoft.office.onenote",
     "microsoft.wallet",
-    "spotifyab.spotifymusic",
-    "disney.",
-    "king.com.",
     "microsoftcorporationii.microsoftfamily",
 ];
 
@@ -384,6 +382,13 @@ pub fn leftovers(app: &InstalledApp) -> Vec<(PathBuf, u64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extras_are_microsofts_own() {
+        // A third-party id here would also match the real app once the user installs it (Spotify did).
+        let microsoft = |id: &str| id.starts_with("microsoft") || ["clipchamp.clipchamp", "msteams"].contains(&id);
+        assert!(OPTIONAL.iter().all(|id| microsoft(id)), "{:?}", OPTIONAL.iter().filter(|id| !microsoft(id)).collect::<Vec<_>>());
+    }
 
     #[test]
     fn strips_versions() {

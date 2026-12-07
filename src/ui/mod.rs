@@ -1783,6 +1783,12 @@ impl App {
                         plural(files, "junk file", "junk files"),
                         fmt_bytes(bytes)
                     ));
+                    // Uninstalling is the one change Restore everything can't undo, so every app is named up front.
+                    if self.opt.extras_on && !self.opt.extras.is_empty() {
+                        let names: Vec<&str> = self.opt.extras.iter().map(|a| a.name.as_str()).collect();
+                        ui.add_space(S1);
+                        ui.label(RichText::new(format!("It will also uninstall: {}.", names.join(", "))).color(CAUTION));
+                    }
                     ui.add_space(S1);
                     secondary(ui, "Settings can be undone from Settings > Restore everything. Deleted files don't go to the Recycle Bin.");
                     ui.add_space(S2);

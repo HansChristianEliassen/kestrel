@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.42.1: Spotify is no longer a preinstalled extra
+**Set up could uninstall Spotify.** Windows pushes small placeholder versions of Spotify, Disney+ and King's games (Candy Crush), so Kestrel listed them as preinstalled extras. But once you install the real app from the Store, it has the same package name, so Kestrel couldn't tell your Spotify from the placeholder.
+- **Microsoft's own apps only:** the extras list now holds only apps Microsoft makes, and a test keeps it that way.
+- **Named up front:** when Set up will uninstall apps, the summary lists every one by name, not just in hover text.
+- **Lost Spotify?** Install it again from the Microsoft Store; your account and playlists come back when you sign in.
+
 ## 0.42.0: Fewer clicks
 **Made for people who just want to play.** Kestrel had grown to eleven pages and a setup that took four clicks. Most players need far less, so the rest now waits until you ask for it.
 - **A shorter sidebar:** Home, Games and Clean up. Everything else (Game Mode, Windows, Graphics, Network & input, Apps, Drivers, Health & tools) is one switch away, under Settings > Advanced mode. Nothing was removed, and the Game Mode switch stays at the bottom of the sidebar.
