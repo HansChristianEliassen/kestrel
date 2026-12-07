@@ -46,6 +46,7 @@ impl App {
     pub(crate) fn game_mode_page(&mut self, ui: &mut Ui) {
         let busy = self.gamemode.job.running();
         let mut save = false;
+        let mut auto_on = false;
 
         group(ui, |ui| {
             self.game_mode_row(ui, 0);
@@ -55,7 +56,12 @@ impl App {
                 1,
                 RichText::new("Start automatically").color(TEXT),
                 "Turns on when one of your games starts and off when it closes. Works while Kestrel is open or minimized, or in the tray with Settings > Minimize to tray when closed.",
-                |ui| save |= toggle(ui, &mut cfg.auto).changed(),
+                |ui| {
+                    if toggle(ui, &mut cfg.auto).changed() {
+                        save = true;
+                        auto_on = cfg.auto;
+                    }
+                },
             );
             setting_row(ui, 2, RichText::new("Profile").color(TEXT), cfg.manual_profile.desc(), |ui| {
                 egui::ComboBox::from_id_salt("gm_profile_manual").selected_text(cfg.manual_profile.label()).show_ui(ui, |ui| {
@@ -65,6 +71,10 @@ impl App {
                 });
             });
         });
+        if auto_on {
+            // Turning automatic mode on brings in every game Kestrel can find, so nothing has to be added by hand.
+            self.load_games(ui.ctx());
+        }
         if self.gamemode.config.auto {
             ui.add_space(S2);
             caption(ui, "Kestrel never opens or inspects the game, so anti-cheat has nothing to object to.");
@@ -102,7 +112,23 @@ impl App {
         }
 
         let mut browse = false;
-        section(ui, "Games", |ui| browse = link(ui, "Browse for a game…").clicked());
+        let mut scan = false;
+        section(ui, "Games", |ui| {
+            // Right to left: the first link ends up rightmost.
+            browse = link(ui, "Browse for a game…").clicked();
+            ui.add_space(S3);
+            if self.gaming.games_job.running() {
+                progress(ui, "Looking for games");
+            } else {
+                scan = link(ui, "Scan for games")
+                    .on_hover_text("Finds the games installed through Steam, Epic, GOG, Battle.net, EA, Riot, Ubisoft and Rockstar, and adds new ones here.")
+                    .clicked();
+            }
+        });
+        if scan {
+            self.gamemode.scan_asked = true;
+            self.load_games(ui.ctx());
+        }
         if browse {
             if let Some(exe) = pick_exe("Choose the game's .exe") {
                 self.add_game_mode_game(exe);
@@ -154,7 +180,11 @@ impl App {
             });
         });
         if let Some(i) = remove_game {
-            self.gamemode.config.games.remove(i);
+            // Remembered, so Scan for games doesn't put it back.
+            let removed = self.gamemode.config.games.remove(i).file_name();
+            if !self.gamemode.config.ignored.contains(&removed) {
+                self.gamemode.config.ignored.push(removed);
+            }
             save = true;
         }
         if let Some(exe) = add_exe {
@@ -237,6 +267,8 @@ impl App {
 
     fn add_game_mode_game(&mut self, exe: String) {
         if !self.gamemode.config.games.iter().any(|g| g.exe.eq_ignore_ascii_case(&exe)) {
+            let file = GameEntry { exe: exe.clone(), profile: Profile::Balanced }.file_name();
+            self.gamemode.config.ignored.retain(|i| *i != file); // added by hand: scans may keep it again
             self.gamemode.config.games.push(GameEntry { exe, profile: Profile::Balanced });
         }
     }

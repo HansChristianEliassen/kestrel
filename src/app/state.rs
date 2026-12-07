@@ -691,6 +691,10 @@ pub struct GameModeState {
     /// Turned off by hand while a game was running: don't turn it back on until that game closes.
     pub suppressed: bool,
     pub last_check: std::time::Instant,
+    /// Scan for games was clicked: say so even when no new game turns up.
+    pub scan_asked: bool,
+    /// The scan at startup (with automatic Game Mode on) has been started.
+    pub scanned: bool,
     /// Open apps for the background-app picker, with memory use, largest first.
     pub apps: Vec<(String, u64)>,
 }
@@ -713,6 +717,8 @@ impl Default for GameModeState {
             suppressed: false,
             last_check: std::time::Instant::now(),
             apps: Vec::new(),
+            scan_asked: false,
+            scanned: false,
         }
     }
 }

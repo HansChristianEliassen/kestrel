@@ -604,6 +604,39 @@ impl App {
         }
     }
 
+    /// After a game scan: with automatic Game Mode on (or Scan for games clicked), every new game joins the
+    /// Game Mode list, so it turns on by itself for games installed later, and a notice names them.
+    fn add_detected_games(&mut self) {
+        let asked = std::mem::take(&mut self.gamemode.scan_asked);
+        if !asked && !self.gamemode.config.auto {
+            return;
+        }
+        // "Other" means a program with per-game settings, not necessarily a game.
+        let found: Vec<(String, String)> =
+            self.gaming.games.iter().filter(|g| g.source != "Other").map(|g| (g.name.clone(), g.exe().to_string())).collect();
+        let added = self.gamemode.config.add_detected(&found);
+        if added.is_empty() {
+            if asked {
+                self.show_notice("Scan for games", "No new games found. Every game Kestrel can find is already in your list.");
+            }
+            return;
+        }
+        if let Err(e) = self.gamemode.config.save() {
+            return self.show_error("Scan for games", e);
+        }
+        log(&format!("Game Mode: added {}", added.join(", ")));
+        let n = added.len();
+        self.show_notice(
+            "Game Mode",
+            format!(
+                "Added {n} game{} to Game Mode, so it turns on by itself when {} start: {}. Remove any you don't want under Games > Game Mode.",
+                if n == 1 { "" } else { "s" },
+                if n == 1 { "it" } else { "they" },
+                added.join(", ")
+            ),
+        );
+    }
+
     /// Raises each display to its maximum, then waits for the user to keep it (see `refresh_trial_dialog`).
     pub(crate) fn try_refresh_fix(&mut self, fixes: Vec<(String, u32, u32)>) {
         let mut applied = Vec::new();
@@ -1212,6 +1245,7 @@ impl App {
             if let Some(i) = self.gaming.pending_game.take().filter(|i| *i < self.gaming.games.len()) {
                 self.open_game(i);
             }
+            self.add_detected_games();
         }
         if let Some(lines) = self.gaming.apply.poll() {
             // One switch that just worked needs no message; failures, notes ("(needs a restart)") and lists do.
@@ -1383,6 +1417,11 @@ impl eframe::App for App {
         }
         if self.updates.download.running() {
             ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        // With automatic Game Mode on, look for newly installed games once per start (reads launcher files only).
+        if self.gamemode.config.auto && !self.gamemode.scanned {
+            self.gamemode.scanned = true;
+            self.load_games(ctx);
         }
         if self.page == Page::Dashboard && !self.overview_requested {
             self.overview_requested = true;

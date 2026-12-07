@@ -181,6 +181,8 @@ pub struct Config {
     /// Lower-case executable names of apps to close.
     pub close: Vec<String>,
     pub games: Vec<GameEntry>,
+    /// Lower-case exe names the user removed from the games list: Scan for games never adds them back.
+    pub ignored: Vec<String>,
 }
 
 impl Default for Config {
@@ -192,6 +194,7 @@ impl Default for Config {
             custom: vec![Action::WindowsGameMode, Action::RecordingOff],
             close: Vec::new(),
             games: Vec::new(),
+            ignored: Vec::new(),
         }
     }
 }
@@ -207,6 +210,7 @@ impl Config {
                 ["profile", p] => c.manual_profile = Profile::from_key(p).unwrap_or(Profile::Balanced),
                 ["custom", list] => c.custom = list.split(',').filter_map(Action::from_key).collect(),
                 ["close", exe] if !exe.is_empty() => c.close.push(exe.to_lowercase()),
+                ["ignore", exe] if !exe.is_empty() => c.ignored.push(exe.to_lowercase()),
                 ["game", p, exe] if !exe.is_empty() => {
                     c.games.push(GameEntry { exe: exe.to_string(), profile: Profile::from_key(p).unwrap_or(Profile::Balanced) })
                 }
@@ -227,6 +231,9 @@ impl Config {
         for exe in &self.close {
             s.push_str(&format!("close\t{exe}\n"));
         }
+        for exe in &self.ignored {
+            s.push_str(&format!("ignore\t{exe}\n"));
+        }
         for g in &self.games {
             s.push_str(&format!("game\t{}\t{}\n", g.profile.key(), g.exe));
         }
@@ -245,6 +252,23 @@ impl Config {
     /// The configured game whose executable is running, if any (first match wins).
     pub fn running_game(&self, running: &std::collections::HashSet<String>) -> Option<&GameEntry> {
         self.games.iter().find(|g| running.contains(&g.file_name()))
+    }
+
+    /// Scan for games: adds each detected game (name, exe path) that isn't listed yet, wasn't removed by the user
+    /// and isn't a Windows component (those always run, so Game Mode would never end). Returns the names added.
+    pub fn add_detected(&mut self, found: &[(String, String)]) -> Vec<String> {
+        let mut known: std::collections::HashSet<String> = self.games.iter().map(GameEntry::file_name).collect();
+        let mut added = Vec::new();
+        for (name, exe) in found {
+            let entry = GameEntry { exe: exe.clone(), profile: Profile::Performance };
+            let file = entry.file_name();
+            if self.ignored.contains(&file) || watch::protected(&file).is_some() || !known.insert(file) {
+                continue;
+            }
+            self.games.push(entry);
+            added.push(name.clone());
+        }
+        added
     }
 }
 
@@ -387,10 +411,32 @@ mod tests {
             custom: vec![Action::HighPerformance, Action::CloseApps],
             close: vec!["discord.exe".into()],
             games: vec![GameEntry { exe: r"E:\Call of Duty\_retail_\cod.exe".into(), profile: Profile::Custom }],
+            ignored: vec!["launcher.exe".into()],
         };
         assert_eq!(Config::parse(&c.to_text()), c);
         assert_eq!(Config::parse(""), Config::default());
         assert_eq!(c.games[0].file_name(), "cod.exe");
+    }
+
+    #[test]
+    fn scan_adds_only_new_games() {
+        let mut c = Config {
+            games: vec![GameEntry { exe: r"E:\Call of Duty\cod.exe".into(), profile: Profile::Custom }],
+            ignored: vec!["removed.exe".into()],
+            ..Config::default()
+        };
+        let found = |list: &[(&str, &str)]| list.iter().map(|(n, e)| (n.to_string(), e.to_string())).collect::<Vec<_>>();
+        let added = c.add_detected(&found(&[
+            ("Call of Duty", r"D:\Other\COD.exe"),    // already listed (matched by file name)
+            ("Removed", r"C:\Games\Removed.exe"),     // the user took it off the list
+            ("Explorer", r"C:\Windows\explorer.exe"), // always running: Game Mode would never end
+            ("Overwatch", r"C:\Games\Overwatch.exe"),
+            ("Overwatch again", r"D:\Overwatch.exe"), // same exe found twice
+        ]));
+        assert_eq!(added, ["Overwatch"]);
+        assert_eq!(c.games.len(), 2);
+        assert_eq!(c.games[1].profile, Profile::Performance);
+        assert!(c.add_detected(&found(&[("Overwatch", r"C:\Games\Overwatch.exe")])).is_empty());
     }
 
     #[test]
