@@ -1,4 +1,4 @@
-//! GPU > Driver Optimizer: finds the NVIDIA driver for this graphics card on NVIDIA's own servers (or takes a
+//! Drivers > NVIDIA driver: finds the NVIDIA driver for this graphics card on NVIDIA's own servers (or takes a
 //! driver file you already have), checks NVIDIA's digital signature, unpacks it, leaves out the optional
 //! components a preset doesn't need, and installs or exports the result. See `package.rs` for the stripping.
 //!

@@ -48,6 +48,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 '@
     'Apache-2.0' = [IO.File]::ReadAllText((Get-ChildItem $registry -Directory -Filter 'autocfg-*' | Select-Object -First 1).FullName + '\LICENSE-APACHE')
     'BSL-1.0'    = [IO.File]::ReadAllText((Get-ChildItem $registry -Directory -Filter 'error-code-*' | Select-Object -First 1).FullName + '\LICENSE')
+    'CC0-1.0'    = [IO.File]::ReadAllText((Get-ChildItem $registry -Directory -Filter 'wayland-protocols-plasma-*' | Select-Object -First 1).FullName + '\plasma-wayland-protocols\LICENSES\CC0-1.0.txt')
 }
 
 $sb = [Text.StringBuilder]::new()

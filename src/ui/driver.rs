@@ -1,4 +1,4 @@
-//! GPU > Driver Optimizer: pick or import an NVIDIA driver, choose a preset, review what's left out, then install
+//! Drivers > NVIDIA driver: pick or import an NVIDIA driver, choose a preset, review what's left out, then install
 //! or export. The work itself is in `crate::nvdriver`.
 
 use std::sync::atomic::Ordering;
@@ -126,7 +126,7 @@ impl App {
         });
     }
 
-    /// GPU > Driver Optimizer > Install (or a rollback), after the confirmation.
+    /// Drivers > NVIDIA driver > Install (or a rollback), after the confirmation.
     pub(crate) fn start_driver_install(&mut self, ctx: &egui::Context) {
         let previous = self.driver.gpu.clone().flatten().and_then(|g| g.installed);
         let d = &mut self.driver;
@@ -491,7 +491,7 @@ impl App {
                 ui,
                 2,
                 RichText::new("Apply the NVIDIA gaming profile").color(TEXT),
-                "Kestrel's one profile for every game, in the driver's global settings: Prefer maximum performance, Low Latency Mode On, a 10 GB shader cache, and the latest DLSS model on RTX 40 and 50 cards. Switch it on or off any time under GPU > Settings.",
+                "Kestrel's one profile for every game, in the driver's global settings: Prefer maximum performance, Low Latency Mode On, a 10 GB shader cache, and the latest DLSS model on RTX 40 and 50 cards. Switch it on or off any time on the Graphics page.",
                 |ui| {
                     ui.add_enabled_ui(!busy, |ui| toggle(ui, &mut profile));
                 },

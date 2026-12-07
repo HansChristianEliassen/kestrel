@@ -1,5 +1,5 @@
 //! Updates page: app updates (winget) and pausing Windows Update; the graphics driver's age (shown on the Drivers
-//! tab). Kestrel's own updates live in Settings > Updates, device drivers on Apps > Drivers (`drivers.rs`).
+//! tab). Kestrel's own updates live in Settings > Updates, device drivers on Drivers (`drivers.rs`).
 
 use std::collections::HashSet;
 use std::sync::atomic::Ordering::Relaxed;

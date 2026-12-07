@@ -119,7 +119,7 @@ impl App {
         group(ui, |ui| {
             for (n, s) in GameSetting::ALL.into_iter().enumerate() {
                 let (on, by_kestrel) = game.status[n];
-                // NVIDIA settings now come from the one global NVIDIA gaming profile (GPU page).
+                // NVIDIA settings now come from the one global NVIDIA gaming profile (Graphics page).
                 if s.is_nvidia() && !on {
                     continue;
                 }

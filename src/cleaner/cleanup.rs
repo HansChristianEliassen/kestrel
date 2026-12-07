@@ -59,6 +59,46 @@ fn delete_within(path: &Path, roots: &[PathBuf]) -> Option<u64> {
     deleted.then_some(meta.len())
 }
 
+/// Deletes a whole folder (an uninstalled app's leftovers) file by file through `delete_within`, never following
+/// links out of it, then removes the folders that are left empty. Returns (files deleted, bytes freed, skipped).
+pub fn delete_tree(root: &Path) -> (u64, u64, u64) {
+    let (mut deleted, mut freed, mut skipped) = (0, 0, 0);
+    let roots = [root.to_path_buf()];
+    let mut dirs = vec![root.to_path_buf()];
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&d) else { continue };
+        for e in entries.flatten() {
+            let path = e.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+            if meta.file_attributes() & REPARSE_POINT != 0 {
+                skipped += 1; // a link: never followed, never deleted through
+            } else if meta.is_dir() {
+                dirs.push(path.clone());
+                stack.push(path);
+            } else {
+                match delete_within(&path, &roots) {
+                    Some(len) => {
+                        deleted += 1;
+                        freed += len;
+                    }
+                    None => skipped += 1,
+                }
+            }
+        }
+    }
+    // Deepest first; remove_dir only removes a folder that is empty.
+    for d in dirs.iter().rev() {
+        let _ = fs::remove_dir(d);
+    }
+    (deleted, freed, skipped)
+}
+
+/// Deletes one file (a leftover shortcut) through `delete_within`, inside its own folder.
+pub fn delete_file(path: &Path) -> bool {
+    path.parent().is_some_and(|parent| delete_within(path, &[parent.to_path_buf()]).is_some())
+}
+
 pub struct Report {
     pub name: &'static str,
     pub deleted: u64,

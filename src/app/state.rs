@@ -14,30 +14,32 @@ use crate::upgrade::apps::AppUpdate;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
     Dashboard,
+    Games,
     GameMode,
     Windows,
     Gpu,
+    /// Network & input: the connection test, the input test and their settings.
     Network,
-    Input,
-    Games,
     Cleaner,
     Apps,
+    Drivers,
+    /// Health & tools: health checks, System analysis and Clean test.
     Tools,
     Settings,
 }
 
 impl Page {
-    /// Sidebar order, one entry per area; Settings sits at the bottom.
+    /// Sidebar order, in its groups (see `group`); Settings sits at the bottom.
     pub const ALL: [Page; 11] = [
         Page::Dashboard,
+        Page::Games,
         Page::GameMode,
         Page::Windows,
         Page::Gpu,
         Page::Network,
-        Page::Input,
-        Page::Games,
         Page::Cleaner,
         Page::Apps,
+        Page::Drivers,
         Page::Tools,
         Page::Settings,
     ];
@@ -45,16 +47,26 @@ impl Page {
     pub fn label(self) -> &'static str {
         match self {
             Page::Dashboard => "Home",
+            Page::Games => "Games",
             Page::GameMode => "Game Mode",
             Page::Windows => "Windows",
-            Page::Gpu => "GPU",
-            Page::Network => "Network",
-            Page::Input => "Controller & input",
-            Page::Games => "Games",
-            Page::Cleaner => "Clean up & health",
+            Page::Gpu => "Graphics",
+            Page::Network => "Network & input",
+            Page::Cleaner => "Clean up",
             Page::Apps => "Apps",
-            Page::Tools => "Tools",
+            Page::Drivers => "Drivers",
+            Page::Tools => "Health & tools",
             Page::Settings => "Settings",
+        }
+    }
+
+    /// The sidebar heading a page sits under: what you're there to do.
+    pub fn group(self) -> Option<&'static str> {
+        match self {
+            Page::Games | Page::GameMode => Some("Play"),
+            Page::Windows | Page::Gpu | Page::Network => Some("Optimize"),
+            Page::Cleaner | Page::Apps | Page::Drivers | Page::Tools => Some("Maintain"),
+            Page::Dashboard | Page::Settings => None,
         }
     }
 
@@ -62,14 +74,14 @@ impl Page {
         use crate::ui::components::icon;
         match self {
             Page::Dashboard => icon::HOME,
+            Page::Games => icon::GAME,
             Page::GameMode => icon::LIGHTNING,
             Page::Windows => icon::SPEED,
             Page::Gpu => icon::MONITOR,
             Page::Network => icon::NETWORK,
-            Page::Input => icon::MOUSE,
-            Page::Games => icon::GAME,
             Page::Cleaner => icon::BROOM,
             Page::Apps => icon::APPS,
+            Page::Drivers => icon::DEVICES,
             Page::Tools => icon::TOOLS,
             Page::Settings => icon::SETTINGS,
         }
@@ -86,15 +98,16 @@ pub enum WindowsTab {
     Privacy,
 }
 
-/// Tabs of the GPU page.
+/// Tabs of the Drivers page.
 #[derive(Clone, Copy, PartialEq, Default)]
-pub enum GpuTab {
+pub enum DriversTab {
     #[default]
-    Settings,
-    Driver,
+    Devices,
+    /// The NVIDIA Driver Optimizer.
+    Nvidia,
 }
 
-/// GPU > Driver Optimizer.
+/// Drivers > NVIDIA driver.
 #[derive(Default)]
 pub struct DriverState {
     /// The NVIDIA card, looked up once (None inside: no NVIDIA card).
@@ -141,10 +154,11 @@ pub struct DriverState {
     pub pending_checked: bool,
 }
 
-/// Tabs of the Tools page.
+/// Tabs of the Health & tools page.
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum ToolsTab {
     #[default]
+    Health,
     Analysis,
     CleanTest,
 }
@@ -203,15 +217,19 @@ pub enum Action {
     ApplyFixes(Vec<crate::optimizer::advice::Fix>),
     /// Reverts the fixes applied from the last measurement.
     UndoFixes(Vec<crate::optimizer::advice::Fix>),
-    /// Apps > Drivers: restore point first, then these drivers (Windows Update installs its own; Kestrel the Catalog ones).
+    /// Drivers: restore point first, then these drivers (Windows Update installs its own; Kestrel the Catalog ones).
     InstallDrivers(Vec<(crate::upgrade::devices::Device, crate::upgrade::devices::Candidate)>),
-    /// Apps > Drivers: put back the driver a device had before Kestrel changed it (instance id).
+    /// Drivers: put back the driver a device had before Kestrel changed it (instance id).
     RevertDriver(String),
-    /// Apps > Drivers > Chipset: restore point, then run this AMD Chipset Software file (signature checked first).
+    /// Apps > Installed: remove Microsoft Edge with its own uninstaller, then its program folder and shortcuts.
+    RemoveEdge,
+    /// Apps > Installed: delete these Edge leftovers (shortcuts, folders, or its browsing data).
+    RemoveEdgeLeftovers(Vec<std::path::PathBuf>),
+    /// Drivers > Chipset: restore point, then run this AMD Chipset Software file (signature checked first).
     InstallAmdPackage(std::path::PathBuf),
     /// Windows > Performance: the profile items to apply.
     ApplyProfile(Vec<crate::optimizer::profiles::Item>),
-    /// GPU > Driver Optimizer: build the stripped package and install it.
+    /// Drivers > NVIDIA driver: build the stripped package and install it.
     InstallNvDriver,
     /// Settings > Remove Kestrel.
     RemoveKestrel,
@@ -231,7 +249,6 @@ pub enum CleanupTab {
     Junk,
     Large,
     Usage,
-    Health,
 }
 
 #[derive(Default)]
@@ -255,7 +272,6 @@ pub enum AppsTab {
     Installed,
     Get,
     Updates,
-    Drivers,
 }
 
 #[derive(Clone, Copy, PartialEq, Default)]
@@ -667,7 +683,7 @@ pub struct UpgradeState {
     pub queue: Vec<String>,
     pub queue_pos: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     pub cancel_queue: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    /// Apps > Drivers: every device and the newer drivers found, from the last check (None until then).
+    /// Drivers: every device and the newer drivers found, from the last check (None until then).
     pub devices: Option<Vec<crate::upgrade::devices::Found>>,
     /// What couldn't be checked in the last scan (Windows Update or the Catalog unreachable).
     pub device_notes: Vec<String>,
@@ -739,6 +755,16 @@ pub struct ProfileState {
     pub applied: bool,
 }
 
+/// (Edge if installed, leftover shortcuts and folders, browsing data folder, Edge is the default browser).
+pub type EdgeView = (Option<crate::uninstaller::edge::Edge>, Vec<std::path::PathBuf>, Option<std::path::PathBuf>, bool);
+
+/// Apps > Installed > Microsoft Edge: what's there (read when needed), and the running removal.
+#[derive(Default)]
+pub struct EdgeState {
+    pub view: Option<EdgeView>,
+    pub job: Job<Vec<String>>,
+}
+
 /// Settings > Export / Import my setup.
 #[derive(Default)]
 pub struct SetupState {
@@ -753,7 +779,7 @@ pub enum SetupDone {
     Applied(Vec<String>),
 }
 
-/// Controller & input > Input test: the running test (true = mouse) and the last result of each.
+/// Network & input > Input test: the running test (true = mouse) and the last result of each.
 #[derive(Default)]
 pub struct InputTestState {
     pub job: Job<(bool, Result<crate::optimizer::input::Rate, String>)>,

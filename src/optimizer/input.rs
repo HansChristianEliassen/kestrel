@@ -1,4 +1,4 @@
-//! Controller & input > Input test: how often the mouse and a controller report to Windows while you move them.
+//! Network & input > Input test: how often the mouse and a controller report to Windows while you move them.
 //! Mouse: Raw Input events per second; controller: XInput packet changes per second. Read-only.
 
 use std::time::{Duration, Instant};

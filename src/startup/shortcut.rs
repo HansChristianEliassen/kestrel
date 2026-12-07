@@ -20,7 +20,7 @@ fn description() -> String {
     format!("Kestrel {}: cleaner and gaming optimizer", crate::update::CURRENT)
 }
 
-fn desktop() -> Result<PathBuf, String> {
+pub(crate) fn desktop() -> Result<PathBuf, String> {
     unsafe {
         let p = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None)
             .map_err(|e| format!("Couldn't find the desktop: {}", e.message()))?;

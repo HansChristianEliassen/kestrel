@@ -156,7 +156,7 @@ The guiding rules stay:
 
 ## Researched and rejected (consistent with COMPETITORS.md)
 - **Third-party driver updaters and driver cleaners (DDU), including SDIO-style driver packs:** mismatched drivers, packs assembled by third parties, and a high risk if run wrongly. Kestrel's Apps > Drivers (0.40) does the SDIO-style job with official, Microsoft-signed drivers only.
-- **Disabling Windows Update entirely, removing Edge, aggressive debloat or stopping services:** documented breakage, with security costs.
+- **Disabling Windows Update entirely, forcing Edge out, aggressive debloat or stopping services:** documented breakage, with security costs. (Removing Edge the supported way, where Microsoft allows it in the EEA, is in 0.41.0; WebView2 and Edge Update stay.)
 - **GPU overclocking or undervolting (Afterburner):** a hardware risk, and the vendor apps do it.
 - **CPU/GPU temperature monitoring:** needs a kernel driver (WinRing0 has known vulnerabilities). GPU temperatures could come later from NVAPI/ADL, but are out of scope now.
 - **Turning off memory integrity (VBS) automatically:** keep the current status and explanation only. The gain is real in CPU-bound games, but it's a security trade-off the user must make in Windows Security.

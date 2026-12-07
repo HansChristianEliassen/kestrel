@@ -49,7 +49,7 @@ pub enum Tweak {
     UpdatesOff,
     /// A fix for flicker or stutter, not a speed-up: Advanced only, never in a profile.
     MpoOff,
-    /// GPU > Max FPS: NVIDIA global settings that raise FPS at a cost. Opt-in, never in a profile.
+    /// Graphics > Max FPS: NVIDIA global settings that raise FPS at a cost. Opt-in, never in a profile.
     NvRebar,
     NvSmoothMotion,
     NvDlssPerformance,

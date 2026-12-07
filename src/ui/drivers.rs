@@ -1,4 +1,4 @@
-//! Apps > Drivers: every device, the newer official drivers found for it (Windows Update and the Microsoft Update
+//! Drivers: every device, the newer official drivers found for it (Windows Update and the Microsoft Update
 //! Catalog), tick and install with a restore point, and Revert for what Kestrel changed. Plus the graphics driver.
 
 use std::sync::atomic::Ordering::Relaxed;
@@ -54,11 +54,12 @@ impl App {
                 "AMD" => {
                     let model = p.chipset.as_ref().map_or("AMD chipset".to_string(), |c| format!("AMD {} chipset", c.0));
                     let desc = match &p.amd_package {
-                        Some(v) => format!("AMD Chipset Software {v} is installed. AMD's page has the newest; check its version there."),
-                        None => "AMD Chipset Software isn't installed: Windows added AMD's chipset drivers one by one, and they're checked with the devices below. AMD's package installs them all at once and adds AMD's power settings for Ryzen.".into(),
+                        Some(v) => format!("AMD Chipset Software {v} installed. AMD's page has the newest version."),
+                        None => "AMD Chipset Software isn't installed; Windows added AMD's chipset drivers one by one. AMD's package installs them all, plus AMD's power settings for Ryzen.".into(),
                     };
                     setting_row(ui, i, RichText::new(model).color(TEXT), &desc, |ui| {
-                        pick = row_button(ui, admin && !busy, "Install a downloaded file…")
+                        pick = row_button(ui, admin && !busy, "Install file…")
+                            .on_hover_text("Choose the AMD Chipset Software file you downloaded from AMD's page.")
                             .on_disabled_hover_text(if admin {
                                 "Wait for the current check or install."
                             } else {
@@ -283,7 +284,7 @@ impl App {
         ui.add_space(S2);
         caption(
             ui,
-            "Only Microsoft-signed drivers from Windows Update and the Microsoft Update Catalog. The NVIDIA graphics driver has its own page: GPU > Driver Optimizer.",
+            "Only Microsoft-signed drivers from Windows Update and the Microsoft Update Catalog. The NVIDIA graphics driver has its own tab here: NVIDIA driver.",
         );
         apply_tick(&mut up.drivers_selected, toggled);
         self.graphics_driver(ui);

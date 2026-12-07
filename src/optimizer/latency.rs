@@ -274,7 +274,7 @@ fn known(file: &str) -> (&'static str, &'static str) {
     let f = file.to_lowercase();
     let has = |names: &[&str]| names.iter().any(|n| f.starts_with(n));
     if has(&["nvlddmkm", "amdkmdag", "atikmdag", "igdkmd", "dxgkrnl"]) {
-        ("the graphics driver", "Install the graphics driver again, ideally a clean install (GPU > Driver Optimizer for NVIDIA cards), or try the previous version.")
+        ("the graphics driver", "Install the graphics driver again, ideally a clean install (Drivers > NVIDIA driver for NVIDIA cards), or try the previous version.")
     } else if has(&[
         "netwtw",
         "netwaw",

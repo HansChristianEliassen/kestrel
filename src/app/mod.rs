@@ -37,9 +37,10 @@ pub struct App {
     pub(crate) net: NetTestState,
     pub(crate) input: InputTestState,
     pub(crate) setup: SetupState,
+    pub(crate) edge: EdgeState,
     /// The settings search box; while it has text, results replace the page.
     pub(crate) search: String,
-    pub(crate) gpu_tab: GpuTab,
+    pub(crate) drivers_view: DriversTab,
     pub(crate) driver: DriverState,
     pub(crate) gaming: GamingState,
     pub(crate) opt: OptState,
@@ -94,8 +95,9 @@ impl App {
             net: NetTestState::default(),
             input: InputTestState::default(),
             setup: SetupState::default(),
+            edge: EdgeState::default(),
             search: String::new(),
-            gpu_tab: GpuTab::default(),
+            drivers_view: DriversTab::default(),
             driver: DriverState::default(),
             clean: CleanTestState { active: crate::cleantest::active_counts(), ..Default::default() },
             gaming: GamingState::default(),
@@ -512,7 +514,8 @@ impl App {
                 }
                 self.gamemode.apps = self.gamemode.background_apps();
             }
-            Page::Gpu | Page::Network | Page::Input | Page::Cleaner => self.refresh_gaming(ctx),
+            Page::Gpu | Page::Network | Page::Cleaner | Page::Tools => self.refresh_gaming(ctx),
+            Page::Drivers => self.upgrades.gpus = health::gpu_drivers(),
             Page::Settings => {
                 self.history = read_history();
                 self.about = health::system_summary();
@@ -540,7 +543,7 @@ impl App {
         }
     }
 
-    /// Apps > Drivers: every device, Windows Update's offers and the Microsoft Update Catalog (only on a click).
+    /// Drivers: every device, Windows Update's offers and the Microsoft Update Catalog (only on a click).
     pub(crate) fn check_driver_updates(&mut self, ctx: &egui::Context) {
         let up = &mut self.upgrades;
         if !up.device_scan.running() && !up.driver_install.running() {
@@ -821,6 +824,21 @@ impl App {
                     Ok((lines, false))
                 });
             }
+            Action::RemoveEdge => {
+                self.edge.view = None;
+                self.edge.job.start(ctx, || {
+                    use crate::uninstaller::edge;
+                    match edge::uninstall() {
+                        // Edge is gone: its program folder and shortcuts go too. Browsing data is the user's call.
+                        Ok(line) => std::iter::once(format!("✔ {line}")).chain(edge::remove(&edge::leftovers())).collect(),
+                        Err(e) => vec![format!("✖ {e}")],
+                    }
+                });
+            }
+            Action::RemoveEdgeLeftovers(paths) => {
+                self.edge.view = None;
+                self.edge.job.start(ctx, move || crate::uninstaller::edge::remove(&paths));
+            }
             Action::RevertDriver(instance) => {
                 self.upgrades.driver_backups = None;
                 self.upgrades
@@ -1022,6 +1040,11 @@ impl App {
             self.upgrades.devices = Some(found);
             self.upgrades.device_notes = notes;
             self.upgrades.driver_backups = None;
+        }
+        if let Some(lines) = self.edge.job.poll() {
+            self.edge.view = None;
+            self.load_apps(ctx); // the Installed list changed
+            self.show_notice("Microsoft Edge", lines.join("\n"));
         }
         if let Some(result) = self.upgrades.driver_install.poll() {
             match result {
@@ -1270,8 +1293,8 @@ impl eframe::App for App {
                     self.go(Page::Apps, ctx);
                 }
                 "drivers" => {
-                    self.apps.tab = AppsTab::Drivers;
-                    self.go(Page::Apps, ctx);
+                    self.drivers_view = DriversTab::Devices;
+                    self.go(Page::Drivers, ctx);
                 }
                 "settings" => self.go(Page::Settings, ctx),
                 "cleantest" => {
@@ -1289,8 +1312,8 @@ impl eframe::App for App {
                     self.go(Page::Windows, ctx);
                 }
                 "driver" => {
-                    self.gpu_tab = GpuTab::Driver;
-                    self.go(Page::Gpu, ctx);
+                    self.drivers_view = DriversTab::Nvidia;
+                    self.go(Page::Drivers, ctx);
                 }
                 "gpu" => self.go(Page::Gpu, ctx),
                 "network" => self.go(Page::Network, ctx),
@@ -1302,13 +1325,13 @@ impl eframe::App for App {
             self.driver.pending_checked = true;
             match crate::nvdriver::install::install_state() {
                 crate::nvdriver::install::InstallState::Done(p) => {
-                    self.gpu_tab = GpuTab::Driver;
-                    self.go(Page::Gpu, ctx);
+                    self.drivers_view = DriversTab::Nvidia;
+                    self.go(Page::Drivers, ctx);
                     self.driver_check(ctx, p);
                 }
                 crate::nvdriver::install::InstallState::Running => {
-                    self.gpu_tab = GpuTab::Driver;
-                    self.go(Page::Gpu, ctx);
+                    self.drivers_view = DriversTab::Nvidia;
+                    self.go(Page::Drivers, ctx);
                     self.driver.waiting = true;
                 }
                 crate::nvdriver::install::InstallState::Idle => {}
@@ -1363,7 +1386,7 @@ impl eframe::App for App {
                         Page::Windows => self.windows_page(ui),
                         Page::Gpu => self.gpu_page(ui),
                         Page::Network => self.network_page(ui),
-                        Page::Input => self.input_page(ui),
+                        Page::Drivers => self.drivers_page(ui),
                         Page::Tools => self.tools_page(ui),
                         Page::Cleaner => self.cleaner_page(ui),
                         Page::Apps => self.apps_page(ui),

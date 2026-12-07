@@ -5,6 +5,7 @@ mod cleantest;
 pub mod components;
 mod driver;
 mod drivers;
+mod edge;
 mod game_settings;
 mod gamemode;
 mod games;
@@ -96,7 +97,7 @@ pub fn apply_theme(ctx: &egui::Context) {
 const BRAND: f32 = 36.0;
 
 fn nav_item(ui: &mut Ui, page: Page, selected: bool, collapsed: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, page.label()));
     let painter = ui.painter();
     if selected || resp.hovered() {
@@ -129,7 +130,7 @@ pub(crate) fn tweak_page(t: Tweak) -> Page {
         Tweak::GpuScheduling | Tweak::NvShaderCache | Tweak::MpoOff => Page::Gpu,
         t if t.boost().is_some() => Page::Gpu,
         Tweak::DeliveryUploadOff => Page::Network,
-        Tweak::NoMouseAccel | Tweak::UsbSuspendOff => Page::Input,
+        Tweak::NoMouseAccel | Tweak::UsbSuspendOff => Page::Network,
         _ => Page::Windows,
     }
 }
@@ -214,11 +215,9 @@ impl App {
         ui.add_space(S4);
         ui.spacing_mut().item_spacing.y = 2.0;
         let mut nav = None;
-        for p in Page::ALL.into_iter().filter(|p| *p != Page::Settings) {
-            if nav_item(ui, p, self.page == p, collapsed).clicked() {
-                nav = Some(p);
-            }
-        }
+        let page = self.page;
+        // The bottom block (status, Settings, Game Mode) is placed first, then the page list fills the space above
+        // it and scrolls when the window is short, so no page ever hides behind the Game Mode card.
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             if !collapsed {
                 ui.horizontal(|ui| {
@@ -242,6 +241,33 @@ impl App {
             } else {
                 self.game_mode_card(ui);
             }
+            ui.add_space(S2);
+            ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        let mut heading = None;
+                        for p in Page::ALL.into_iter().filter(|p| *p != Page::Settings) {
+                            // A small heading where a group starts (Play, Optimize, Maintain); just a gap when collapsed.
+                            if p.group() != heading {
+                                heading = p.group();
+                                if heading.is_some() {
+                                    ui.add_space(S2);
+                                }
+                                if let (Some(g), false) = (heading, collapsed) {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(14.0);
+                                        ui.label(RichText::new(g).size(CAPTION).color(TEXT_3));
+                                    });
+                                }
+                            }
+                            if nav_item(ui, p, page == p, collapsed).clicked() {
+                                nav = Some(p);
+                            }
+                        }
+                    });
+            });
         });
         if toggle_side {
             self.sidebar_collapsed = !self.sidebar_collapsed;
@@ -357,9 +383,6 @@ impl App {
             if page == Page::Windows {
                 self.gaming.windows_tab = if privacy { WindowsTab::Privacy } else { WindowsTab::Performance };
             }
-            if page == Page::Gpu {
-                self.gpu_tab = crate::app::state::GpuTab::Settings;
-            }
             self.go(page, ui.ctx());
         }
     }
@@ -415,64 +438,87 @@ impl App {
 
         self.home_games(ui);
 
-        section(ui, "This PC", |_| {});
-        let found: u64 = self.cleaner.items.iter().map(|i| i.found.bytes).sum();
-        let cleanup = if self.cleaner.items.is_empty() {
-            "Temporary files and leftovers".to_string()
-        } else {
-            format!("{} to clean up", fmt_bytes(found))
-        };
-        // Settings Kestrel changed and can put back (each has a saved original).
-        let changed = self.gaming.status.iter().filter(|s| s.1).count();
-        let (mut windows, mut updates, mut clean) = (false, false, false);
-        // Counts from the last check on Apps > Updates; Kestrel never checks in the background.
+        // Next steps: what to do now first (caution), then what hasn't been checked yet, then what's done. Counts
+        // come from the last check; Kestrel never checks in the background.
+        #[derive(Clone, Copy, PartialEq)]
+        enum Go {
+            Clean,
+            Apps,
+            Drivers,
+            Windows,
+        }
         let count = |n: usize, what: &str| format!("{n} {what}{}", if n == 1 { "" } else { "s" });
-        let drivers = self.upgrades.devices.as_ref().map(|all| all.iter().filter(|f| !f.candidates.is_empty()).count());
-        let apps = self.upgrades.apps.as_ref().map(Vec::len);
-        let latest = match (apps, drivers) {
-            (None, None) => "Not checked yet".to_string(),
-            (Some(0) | None, Some(0) | None) => "Everything checked is up to date".to_string(),
-            (a, d) => format!(
-                "{} available",
-                [a.map(|n| count(n, "app")), d.map(|n| count(n, "driver"))].into_iter().flatten().collect::<Vec<_>>().join(" and ")
-            ),
+        let found: u64 = self.cleaner.items.iter().map(|i| i.found.bytes).sum();
+        let changed = self.gaming.status.iter().filter(|s| s.1).count();
+        let mut steps: Vec<(Status, &str, String, &str, Go)> = vec![
+            match (self.cleaner.items.is_empty(), found) {
+                (true, _) => (Status::Neutral, "Clean up", "Temporary files and leftovers: not scanned yet".into(), "Scan", Go::Clean),
+                (false, b) if b >= 500 << 20 => (Status::Caution, "Clean up", format!("{} to clean up", fmt_bytes(b)), "Review", Go::Clean),
+                (false, b) => (Status::Ok, "Clean up", format!("Only {} of junk", fmt_bytes(b)), "Review", Go::Clean),
+            },
+            match self.upgrades.apps.as_ref().map(Vec::len) {
+                None => (Status::Neutral, "App updates", "Not checked yet".into(), "Check", Go::Apps),
+                Some(0) => (Status::Ok, "App updates", "Every app is up to date".into(), "View", Go::Apps),
+                Some(n) => (Status::Caution, "App updates", format!("{} available", count(n, "update")), "View", Go::Apps),
+            },
+            match self.upgrades.devices.as_ref().map(|all| all.iter().filter(|f| !f.candidates.is_empty()).count()) {
+                None => (Status::Neutral, "Drivers", "Not checked yet".into(), "Check", Go::Drivers),
+                Some(0) => (Status::Ok, "Drivers", "No newer official drivers".into(), "View", Go::Drivers),
+                Some(n) => (Status::Caution, "Drivers", format!("{} available", count(n, "newer driver")), "View", Go::Drivers),
+            },
+            match changed {
+                0 => (
+                    Status::Neutral,
+                    "Windows settings",
+                    "Not set up yet: Set up this PC for gaming does it in one go".into(),
+                    "View",
+                    Go::Windows,
+                ),
+                n => (
+                    Status::Ok,
+                    "Windows settings",
+                    format!("{} changed by Kestrel, each can be undone", count(n, "setting")),
+                    "View",
+                    Go::Windows,
+                ),
+            },
+        ];
+        let rank = |s: Status| match s {
+            Status::Caution => 0,
+            Status::Neutral => 1,
+            Status::Ok => 2,
         };
+        steps.sort_by_key(|s| rank(s.0));
+        let mut go = None;
+        section(ui, "Next steps", |_| {});
         group(ui, |ui| {
-            setting_row(ui, 0, RichText::new("Clean up").color(TEXT), &cleanup, |ui| {
-                scan = button(ui, !self.cleaner.scan.running(), if self.cleaner.items.is_empty() { "Scan" } else { "Review" }).clicked();
-            });
-            self.game_mode_row(ui, 1);
-            let what = match changed {
-                0 => "Nothing changed yet".to_string(),
-                1 => "1 setting changed by Kestrel, can be undone".to_string(),
-                n => format!("{n} settings changed by Kestrel, can be undone"),
-            };
-            setting_row(ui, 2, RichText::new("Windows settings").color(TEXT), &what, |ui| {
-                windows = button(ui, true, "View").clicked();
-            });
-            setting_row(ui, 3, RichText::new("Updates").color(TEXT), &latest, |ui| {
-                updates = button(ui, true, "View").clicked();
-            });
-            let (desc, label) = match self.clean.active {
-                Some(_) => ("On: measure your game, then end the test", "End test"),
-                None => ("Rule out other software: off for one restart, then put back", "Start…"),
-            };
-            setting_row(ui, 4, RichText::new("Clean test").color(TEXT), desc, |ui| {
-                clean = button(ui, !self.clean.run.running(), label).clicked();
-            });
-        });
-        if clean {
-            match self.clean.active {
-                Some(_) => self.clean.run.start(&ctx, crate::cleantest::end),
-                None => self.open_clean_test(&ctx),
+            for (i, (lead, title, desc, label, target)) in steps.iter().enumerate() {
+                setting_row_note(ui, i, Some(*lead), RichText::new(*title).color(TEXT), desc, None, |ui| {
+                    if button(ui, true, label).clicked() {
+                        go = Some(*target);
+                    }
+                });
             }
-        }
-        if windows {
-            self.go(Page::Windows, &ctx);
-        }
-        if updates {
-            self.apps.tab = AppsTab::Updates;
-            self.go(Page::Apps, &ctx);
+            self.game_mode_row(ui, steps.len());
+        });
+        match go {
+            Some(Go::Clean) => scan = true,
+            Some(Go::Apps) => {
+                self.apps.tab = AppsTab::Updates;
+                self.go(Page::Apps, &ctx);
+                if self.upgrades.apps.is_none() {
+                    self.check_app_updates(&ctx);
+                }
+            }
+            Some(Go::Drivers) => {
+                self.drivers_view = crate::app::state::DriversTab::Devices;
+                self.go(Page::Drivers, &ctx);
+                if self.upgrades.devices.is_none() {
+                    self.check_driver_updates(&ctx);
+                }
+            }
+            Some(Go::Windows) => self.go(Page::Windows, &ctx),
+            None => {}
         }
         if optimize {
             self.start_optimize(&ctx);
@@ -486,14 +532,21 @@ impl App {
 
         let checking = self.gaming.checks_job.running();
         let attention = self.gaming.checks.iter().filter(|c| c.attention).count();
-        let mut recheck = false;
-        section(ui, "Status", |ui| {
+        let (mut recheck, mut all_checks) = (false, false);
+        section(ui, "This PC's health", |ui| {
+            // Right to left: the first link ends up rightmost.
+            all_checks = link(ui, "All checks").clicked();
+            ui.add_space(S3);
             if checking {
                 progress(ui, "Checking");
             } else {
                 recheck = link(ui, "Check again").clicked();
             }
         });
+        if all_checks {
+            self.tools_tab = crate::app::state::ToolsTab::Health;
+            self.go(Page::Tools, &ctx);
+        }
         if recheck {
             self.gaming.checks_job.start(&ctx, crate::optimizer::health::run);
         }
@@ -609,21 +662,12 @@ impl App {
     }
 
     pub(crate) fn cleaner_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Clean up & health", "Free up space and check this PC. Nothing is deleted until you confirm.");
+        page_header(ui, "Clean up", "Free up space. Nothing is deleted until you confirm.");
         pivot(
             ui,
             &mut self.cleaner.tab,
-            &[
-                (CleanupTab::Junk, "Junk files"),
-                (CleanupTab::Large, "Large files"),
-                (CleanupTab::Usage, "Disk usage"),
-                (CleanupTab::Health, "Health"),
-            ],
+            &[(CleanupTab::Junk, "Junk files"), (CleanupTab::Large, "Large files"), (CleanupTab::Usage, "Disk usage")],
         );
-        if self.cleaner.tab == CleanupTab::Health {
-            self.page_checks(ui, None);
-            return;
-        }
         if self.cleaner.tab == CleanupTab::Usage {
             self.disk_usage_tab(ui);
             return;
@@ -943,17 +987,13 @@ fn uninstall_confirm(apps: Vec<InstalledApp>) -> Confirm {
 impl App {
     pub(crate) fn apps_page(&mut self, ui: &mut Ui) {
         page_header(ui, "Apps", "You confirm every change.");
-        pivot(
-            ui,
-            &mut self.apps.tab,
-            &[(AppsTab::Installed, "Installed"), (AppsTab::Get, "Get apps"), (AppsTab::Updates, "Updates"), (AppsTab::Drivers, "Drivers")],
-        );
+        pivot(ui, &mut self.apps.tab, &[(AppsTab::Installed, "Installed"), (AppsTab::Get, "Get apps"), (AppsTab::Updates, "Updates")]);
         match self.apps.tab {
             AppsTab::Get => return self.get_apps_tab(ui),
             AppsTab::Updates => return self.upgrades_page(ui),
-            AppsTab::Drivers => return self.drivers_tab(ui),
             AppsTab::Installed => {}
         }
+        self.edge_section(ui);
         let busy = self.apps.load.running() || self.apps.uninstall.running();
         let mut refresh = false;
         ui.horizontal(|ui| {
@@ -1254,7 +1294,7 @@ impl App {
         }
     }
 
-    /// The Windows settings of one page: Windows (with the profile), GPU, Network or Controller & input.
+    /// The Windows settings of one page: Windows (with the profile), Graphics, or Network & input.
     pub(crate) fn settings_list(&mut self, ui: &mut Ui, page: Page) {
         let windows = page == Page::Windows;
         if windows {
@@ -2005,7 +2045,7 @@ mod search_tests {
     #[test]
     fn search_finds_switches_across_pages() {
         let found = search_matches("mouse", 26200, |_| false);
-        assert!(found.iter().any(|(page, _, list)| *page == Page::Input && list.contains(&Tweak::NoMouseAccel)));
+        assert!(found.iter().any(|(page, _, list)| *page == Page::Network && list.contains(&Tweak::NoMouseAccel)));
         // The page name and "privacy" match too.
         let privacy = search_matches("privacy", 26200, |_| false);
         assert!(privacy.iter().any(|(page, p, list)| *page == Page::Windows && *p && list.contains(&Tweak::PrivacyAdId)));

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.41.0: Easier to find your way, and Edge removal
+**A clearer layout.** The sidebar had grown into a long flat list, and some things lived in two places. Now each thing lives in one place, grouped by what you want to do.
+- **Sidebar groups:** Play (Games, Game Mode), Optimize (Windows, Graphics, Network & input), Maintain (Clean up, Apps, Drivers, Health & tools).
+- **Drivers is its own page:** Devices (driver check and chipset) and NVIDIA driver (formerly GPU > Driver Optimizer).
+- **Merged pages:** Network and Controller & input are now Network & input. GPU is Graphics. Tools is Health & tools, the only home of the health checks.
+- **Home shows next steps:** clean up, app updates, drivers and Windows settings, with what needs attention first.
+
+**Remove Microsoft Edge (Apps > Installed),** for people who use another browser.
+- **The supported way only:** Edge's own uninstaller, the one Windows Settings uses. Microsoft allows it in the EEA; elsewhere Kestrel explains why it won't force it.
+- **Checked first:** needs administrator rights, Edge can't be the default browser (a button opens Default apps), and the uninstaller must be in Edge's own folder.
+- **Nothing left behind:** Edge's leftover program folder and shortcuts can be removed afterwards. Its browsing data is a separate choice with a can't-be-undone warning.
+- **Kept on purpose:** WebView2 and Edge Update, which other apps need. To get Edge back: Apps > Get apps.
+
 ## 0.40.0: Drivers
 **Apps > Drivers** replaces the short Windows Update list with a full driver check, like Snappy Driver Installer but with official drivers only.
 - **Every device on this PC** with its current driver, the way Device Manager sees them. Devices without a driver are listed first.

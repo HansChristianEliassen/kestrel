@@ -1,4 +1,4 @@
-//! Apps > Drivers > Chipset: which chipset and motherboard this PC has, AMD's chipset package (verified and run
+//! Drivers > Chipset: which chipset and motherboard this PC has, AMD's chipset package (verified and run
 //! from the file the user downloads, since AMD's site forbids automated downloads) and the board maker's support
 //! page. Device drivers the package changes are recorded so Revert can put each one back.
 

@@ -1,10 +1,9 @@
-//! The single-area pages of the sidebar: Game Mode, GPU, Network, Controller & input and Tools, plus the status
-//! checks they share with Home and Clean up & health.
+//! The single-area pages of the sidebar: Game Mode, Graphics, Network & input, Drivers and Health & tools.
 
 use eframe::egui::{RichText, Ui};
 
 use super::components::*;
-use crate::app::state::{GpuTab, Page, ToolsTab};
+use crate::app::state::{DriversTab, Page, ToolsTab};
 use crate::app::App;
 use crate::system::open_uri;
 
@@ -14,34 +13,29 @@ impl App {
         self.game_mode_page(ui);
     }
 
+    /// Graphics settings only: what Kestrel finds about the card and screen is on Health & tools, the NVIDIA
+    /// driver on Drivers.
     pub(crate) fn gpu_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "GPU", "Graphics settings, and what Kestrel found about your graphics card and screen.");
-        pivot(ui, &mut self.gpu_tab, &[(GpuTab::Settings, "Settings"), (GpuTab::Driver, "Driver Optimizer")]);
-        if self.gpu_tab == GpuTab::Driver {
-            self.driver_optimizer(ui);
-            return;
-        }
+        page_header(ui, "Graphics", "Settings for your graphics card. Checks of the card and screen are under Health & tools.");
         self.settings_list(ui, Page::Gpu);
-        self.page_checks(
-            ui,
-            Some(&[
-                "Graphics driver",
-                "Resizable BAR",
-                "Hardware-accelerated GPU scheduling",
-                "Variable refresh rate and Auto HDR",
-                "HDR and colour",
-                "Display refresh rate",
-                "Shader cache",
-                "Overlays and other optimizers",
-            ]),
-        );
     }
 
+    /// Network & input: the connection test, the mouse and controller test, and the settings for both.
     pub(crate) fn network_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Network", "Test your connection, and keep uploads from competing with your games.");
+        page_header(ui, "Network & input", "Test your connection, mouse and controller, and keep uploads from competing with your games.");
         self.network_test(ui);
+        self.input_test(ui);
         self.settings_list(ui, Page::Network);
-        self.page_checks(ui, Some(&["Network connection"]));
+    }
+
+    /// Drivers: every device's driver, and the NVIDIA Driver Optimizer.
+    pub(crate) fn drivers_page(&mut self, ui: &mut Ui) {
+        page_header(ui, "Drivers", "Newer official drivers for every device, the chipset, and the NVIDIA driver without its extras.");
+        pivot(ui, &mut self.drivers_view, &[(DriversTab::Devices, "Devices"), (DriversTab::Nvidia, "NVIDIA driver")]);
+        match self.drivers_view {
+            DriversTab::Devices => self.drivers_tab(ui),
+            DriversTab::Nvidia => self.driver_optimizer(ui),
+        }
     }
 
     /// Ping, jitter and packet loss to the router and the internet, with what they mean.
@@ -87,12 +81,6 @@ impl App {
         }
     }
 
-    pub(crate) fn input_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Controller & input", "Test your mouse and controller, and their settings.");
-        self.input_test(ui);
-        self.settings_list(ui, Page::Input);
-    }
-
     /// Mouse polling rate and controller report rate, measured while the user moves them. Read-only.
     fn input_test(&mut self, ui: &mut Ui) {
         use crate::optimizer::input;
@@ -130,9 +118,14 @@ impl App {
     }
 
     pub(crate) fn tools_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Tools", "Measure what Windows runs, and rule out other software.");
-        pivot(ui, &mut self.tools_tab, &[(ToolsTab::Analysis, "System analysis"), (ToolsTab::CleanTest, "Clean test")]);
+        page_header(ui, "Health & tools", "What Kestrel finds on this PC, what Windows runs, and a clean test to rule out other software.");
+        pivot(
+            ui,
+            &mut self.tools_tab,
+            &[(ToolsTab::Health, "Health checks"), (ToolsTab::Analysis, "System analysis"), (ToolsTab::CleanTest, "Clean test")],
+        );
         match self.tools_tab {
+            ToolsTab::Health => self.page_checks(ui, None),
             ToolsTab::Analysis => self.analysis_tab(ui),
             ToolsTab::CleanTest => self.clean_test_tab(ui),
         }

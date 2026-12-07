@@ -117,7 +117,7 @@ pub mod icon {
     pub const LIGHTNING: &str = "\u{E945}";
     pub const MONITOR: &str = "\u{E7F4}";
     pub const NETWORK: &str = "\u{E839}";
-    pub const MOUSE: &str = "\u{E962}";
+    pub const DEVICES: &str = "\u{E772}";
     pub const TOOLS: &str = "\u{E90F}";
     pub const MENU: &str = "\u{E700}";
 }

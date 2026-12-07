@@ -215,7 +215,7 @@ fn desktop_apps(out: &mut Vec<InstalledApp>) {
 }
 
 /// Total size of a folder, without following links.
-fn dir_size(dir: &Path) -> u64 {
+pub(crate) fn dir_size(dir: &Path) -> u64 {
     let Ok(rd) = fs::read_dir(dir) else { return 0 };
     rd.flatten()
         .filter_map(|e| e.metadata().ok().map(|m| (e.path(), m)))

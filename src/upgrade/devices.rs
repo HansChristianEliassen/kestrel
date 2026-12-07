@@ -1,4 +1,4 @@
-//! Apps > Drivers: every device on this PC with its current driver, read through Windows' SetupAPI (what Device
+//! Drivers: every device on this PC with its current driver, read through Windows' SetupAPI (what Device
 //! Manager shows). Read-only here; finding and installing newer drivers builds on this list.
 
 use windows::core::GUID;
@@ -235,7 +235,7 @@ pub fn pre_tick(device: &Device, c: &Candidate) -> bool {
 }
 
 /// Whether to look this device up at all. Generic Windows devices (ACPI buttons and timers, HID collections,
-/// processor cores, monitors) never get makers' drivers, and the NVIDIA card has GPU > Driver Optimizer.
+/// processor cores, monitors) never get makers' drivers, and the NVIDIA card has Drivers > NVIDIA driver.
 pub fn worth_checking(device: &Device) -> bool {
     let Some(id) = device.hwids.first().map(|h| h.to_ascii_uppercase()) else { return false };
     let real_bus = ["PCI\\", "USB\\", "HDAUDIO\\", "ACPI\\", "BTHENUM\\"].iter().any(|p| id.starts_with(p));
