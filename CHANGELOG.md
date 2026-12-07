@@ -13,6 +13,8 @@
 - **Nothing left behind:** Edge's leftover program folder and shortcuts can be removed afterwards. Its browsing data is a separate choice with a can't-be-undone warning.
 - **Kept on purpose:** WebView2 and Edge Update, which other apps need. To get Edge back: Apps > Get apps.
 
+**Opens on PCs without OpenGL 2** (from the 0.40.1 test build), such as virtual machines without 3D acceleration and some remote desktops. Before, no window appeared. Kestrel still uses OpenGL when it can, and otherwise draws with Direct3D, which works even without a graphics driver.
+
 ## 0.40.0: Drivers
 **Apps > Drivers** replaces the short Windows Update list with a full driver check, like Snappy Driver Installer but with official drivers only.
 - **Every device on this PC** with its current driver, the way Device Manager sees them. Devices without a driver are listed first.
