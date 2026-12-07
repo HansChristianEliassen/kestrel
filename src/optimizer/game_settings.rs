@@ -18,16 +18,18 @@ pub enum Preset {
     Quality,
     Balanced,
     Performance,
+    /// What most pros use in competitive shooters: lowest input delay, and nothing that hides enemies (some
+    /// settings stay higher because they help you see players). Offered instead of Performance for those games.
+    Competitive,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 3] = [Preset::Quality, Preset::Balanced, Preset::Performance];
-
     pub fn label(self) -> &'static str {
         match self {
             Preset::Quality => "Quality",
             Preset::Balanced => "Balanced",
             Preset::Performance => "Performance",
+            Preset::Competitive => "Competitive",
         }
     }
 
@@ -35,8 +37,49 @@ impl Preset {
         match self {
             Preset::Quality => "Lowers only the most expensive effects. Looks almost the same, runs a bit faster.",
             Preset::Balanced => "Lowers the settings that cost a lot of FPS for little visible difference. The best trade for most people.",
-            Preset::Performance => "As many FPS as possible, for competitive play or slower PCs. Plainer graphics.",
+            Preset::Performance => "As many FPS as possible, for slower PCs. Plainer graphics.",
+            Preset::Competitive => "What most pros use: the lowest input delay and nothing that hides enemies. A few settings stay higher because they help you spot players.",
         }
+    }
+}
+
+/// Competitive shooters: their page offers the Competitive preset first.
+pub fn is_competitive(exe: &str) -> bool {
+    let file = Path::new(exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    [
+        "cs2.exe",
+        "overwatch.exe",
+        "fortniteclient-win64-shipping.exe",
+        "marvel-win64-shipping.exe",
+        "cod.exe",
+        "cod24.exe",
+        "cod25.exe",
+        "blackops7.exe",
+    ]
+    .contains(&file.as_str())
+        || ["r5apex", "valorant", "rainbowsix"].iter().any(|p| file.starts_with(p))
+}
+
+/// Unreal games whose Competitive preset also has menu steps (Kestrel only writes the quality levels).
+pub fn menu_steps_for(exe: &str) -> Option<&'static str> {
+    match Path::new(exe).file_name()?.to_string_lossy().to_lowercase().as_str() {
+        "fortniteclient-win64-shipping.exe" => Some("fortnite"),
+        "marvel-win64-shipping.exe" => Some("marvel"),
+        _ => None,
+    }
+}
+
+/// The presets a game's page offers, the default first: Competitive leads (and replaces Performance) for
+/// competitive shooters; menu-step games only offer the presets they have steps for.
+pub fn presets(source: Option<&Source>, exe: &str) -> Vec<Preset> {
+    let order = if is_competitive(exe) {
+        [Preset::Competitive, Preset::Balanced, Preset::Quality]
+    } else {
+        [Preset::Balanced, Preset::Quality, Preset::Performance]
+    };
+    match source {
+        Some(Source::Guide(game)) => order.into_iter().filter(|p| !guide(game, *p).is_empty()).collect(),
+        _ => order.to_vec(),
     }
 }
 
@@ -63,6 +106,8 @@ pub fn find(name: &str, exe: &str) -> Option<Source> {
             return p.is_file().then_some(Source::Rdr2(p));
         }
         "overwatch.exe" => return Some(Source::Guide("overwatch")),
+        "cs2.exe" => return Some(Source::Guide("cs2")),
+        f if f.starts_with("rainbowsix") => return Some(Source::Guide("r6")),
         "valorant-win64-shipping.exe" | "valorant.exe" => return Some(Source::Guide("valorant")),
         "r5apex.exe" | "r5apex_dx12.exe" => return Some(Source::Guide("apex")),
         "cod.exe" | "cod24.exe" | "cod25.exe" | "blackops7.exe" => return Some(Source::Guide("cod")),
@@ -104,17 +149,19 @@ fn unreal_file(name: &str, exe: &str) -> Option<PathBuf> {
         .find(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains("[ScalabilityGroups]")))
 }
 
-/// (key, name in menus, Quality, Balanced, Performance targets). Textures are left alone: they cost memory, not FPS.
-const UNREAL: &[(&str, &str, u8, u8, u8)] = &[
-    ("sg.ShadowQuality", "Shadows", 2, 1, 0),
-    ("sg.GlobalIlluminationQuality", "Global illumination", 2, 1, 0),
-    ("sg.ReflectionQuality", "Reflections", 2, 1, 0),
-    ("sg.EffectsQuality", "Effects", 2, 1, 0),
-    ("sg.PostProcessQuality", "Post-processing", 2, 1, 0),
-    ("sg.FoliageQuality", "Foliage", 2, 1, 0),
-    ("sg.ShadingQuality", "Shading", 3, 2, 1),
-    ("sg.ViewDistanceQuality", "View distance", 3, 2, 1),
-    ("sg.AntiAliasingQuality", "Anti-aliasing", 3, 2, 1),
+/// (key, name in menus, Quality, Balanced, Performance, Competitive targets). Textures are left alone: they cost
+/// memory, not FPS. Competitive is Performance with shadows kept at Medium: pros keep them because shadows give
+/// players away (prosettings.net, Marvel Rivals; Fortnite's Performance rendering mode draws none anyway).
+const UNREAL: &[(&str, &str, u8, u8, u8, u8)] = &[
+    ("sg.ShadowQuality", "Shadows", 2, 1, 0, 1),
+    ("sg.GlobalIlluminationQuality", "Global illumination", 2, 1, 0, 0),
+    ("sg.ReflectionQuality", "Reflections", 2, 1, 0, 0),
+    ("sg.EffectsQuality", "Effects", 2, 1, 0, 0),
+    ("sg.PostProcessQuality", "Post-processing", 2, 1, 0, 0),
+    ("sg.FoliageQuality", "Foliage", 2, 1, 0, 0),
+    ("sg.ShadingQuality", "Shading", 3, 2, 1, 1),
+    ("sg.ViewDistanceQuality", "View distance", 3, 2, 1, 1),
+    ("sg.AntiAliasingQuality", "Anti-aliasing", 3, 2, 1, 1),
 ];
 
 fn level(n: u8) -> &'static str {
@@ -132,12 +179,13 @@ pub fn unreal_edit(text: &str, preset: Preset) -> (Vec<Change>, String) {
             in_groups = body == "[ScalabilityGroups]";
         }
         let edited = in_groups.then(|| body.split_once('=')).flatten().and_then(|(key, val)| {
-            let (_, name, q, b, p) = UNREAL.iter().find(|u| u.0 == key.trim())?;
+            let (_, name, q, b, p, c) = UNREAL.iter().find(|u| u.0 == key.trim())?;
             let cur: u8 = val.trim().parse().ok()?;
             let target = match preset {
                 Preset::Quality => *q,
                 Preset::Balanced => *b,
                 Preset::Performance => *p,
+                Preset::Competitive => *c,
             };
             (cur > target).then(|| {
                 changes.push((name.to_string(), level(cur).to_string(), level(target).to_string()));
@@ -174,7 +222,7 @@ fn pick<T: Copy>(p: Preset, q: T, b: T, f: T) -> T {
     match p {
         Preset::Quality => q,
         Preset::Balanced => b,
-        Preset::Performance => f,
+        Preset::Performance | Preset::Competitive => f,
     }
 }
 
@@ -298,6 +346,56 @@ pub fn guide(game: &str, preset: Preset) -> Vec<String> {
         ("minecraft", Preset::Balanced) => s(&[
             "Options > Video Settings: Graphics: Fancy",
             "Render Distance and Simulation Distance: lower them a few chunks at a time until the game runs smoothly",
+        ]),
+        // Competitive: from prosettings.net's option guides (December 2026), the settings most pros use. Overwatch's
+        // and Call of Duty's guides are gone, so they keep the max-FPS steps above (Reflex on, V-Sync off, low effects).
+        (g @ ("overwatch" | "cod"), Preset::Competitive) => guide(g, Preset::Performance),
+        ("cs2", Preset::Competitive) => s(&[
+            "Settings > Video > Video: Display Mode Fullscreen, at your screen's native resolution",
+            "Boost Player Contrast: Enabled (player models stand out)",
+            "Wait for Vertical Sync: Disabled; NVIDIA Reflex Low Latency: Enabled (Enabled + Boost if you have FPS to spare)",
+            "Advanced Video: Dynamic Shadows: All (Sun Only hides shadows that give players away); Global Shadow Quality: Low",
+            "Model / Texture Detail: Medium (Low can blur blood splatter); Texture Filtering Mode: Anisotropic 4X",
+            "Shader Detail: Low; Particle Detail: Low (easier to see through smoke); Ambient Occlusion: Disabled",
+            "High Dynamic Range: Quality; Multisampling Anti-Aliasing Mode: CMAA2; FidelityFX Super Resolution: Disabled",
+        ]),
+        ("apex", Preset::Competitive) => s(&[
+            "Settings > Video: Display Mode Full Screen, at your screen's native resolution",
+            "Field of View: 110 (what most pros use); FOV Ability Scaling: Disabled (it changes your aim sensitivity)",
+            "V-Sync: Disabled; NVIDIA Reflex: Enabled + Boost; Adaptive Resolution FPS Target: 0",
+            "Anti-aliasing: None; Texture Streaming Budget: Medium; Texture Filtering: Anisotropic 2X",
+            "Ambient Occlusion Quality: Disabled; Sun Shadow Coverage: Low; Sun Shadow Detail: Low",
+            "Spot Shadow Detail, Volumetric Lighting and Dynamic Spot Shadows: Disabled",
+            "Model Detail: Low; Effects Detail: Low; Impact Marks: Low; Ragdolls: Low",
+            "Settings > Gameplay: Sprint View Shake: Minimal",
+        ]),
+        ("valorant", Preset::Competitive) => s(&[
+            "Settings > Video > General: Display Mode Fullscreen, at your screen's native resolution",
+            "Graphics Quality: Material Quality Low; Detail Quality Low (less clutter, such as vines on walls); Texture Quality Medium",
+            "Anti-Aliasing: MSAA 2x; Anisotropic Filtering: 4x",
+            "Improve Clarity: On (turn it off if it costs you FPS); Experimental Sharpening: On",
+            "Vignette, Bloom, Distortion and Cast Shadows: Off",
+            "VSync: Off (it adds input delay)",
+        ]),
+        ("r6", Preset::Competitive) => s(&[
+            "Options > Graphics: LOD Quality: Very High (Low makes heads blocky at a distance, for few FPS)",
+            "Shadow Quality: Medium (Low turns off dynamic shadows, so you lose player shadows)",
+            "Texture Quality: Medium; Texture Filtering: Anisotropic 4X",
+            "Shading Quality: Low; Reflection Quality: Low; VFX Quality: Low",
+            "Ambient Occlusion, Lens Effects and Zoom-In Depth of Field: Off",
+            "Anti-Aliasing: Off (T-AA only if you use DLSS or FSR); Render Scaling: 100; Adaptive Render Scaling Target FPS: 0",
+            "Field of View: 90 (what most pros use); Controls: Raw Input: On",
+        ]),
+        // Unreal games: Kestrel writes the quality levels; these are the rest, which only the game's menu sets.
+        ("fortnite", Preset::Competitive) => s(&[
+            "Settings > Video: Window Mode Fullscreen; Rendering Mode: Performance (the competitive choice); 3D Resolution 100%",
+            "VSync: Off; Frame Rate Limit: Unlimited (or your screen's refresh rate if you see tearing)",
+            "In DirectX 11 or 12 mode instead: NVIDIA Reflex Low Latency: On + Boost",
+        ]),
+        ("marvel", Preset::Competitive) => s(&[
+            "Settings > Display: your screen's native resolution; V-Sync Off; Limit FPS On, at your screen's refresh rate",
+            "Graphics: Low Latency Mode On + Boost (NVIDIA) or AMD Anti-Lag 2 On; Frame Generation: Off",
+            "Anti-Aliasing and Super Resolution Type: TAAU at 100%",
         ]),
         ("minecraft", Preset::Performance) => s(&[
             "Options > Video Settings: Graphics: Fast",
@@ -432,7 +530,7 @@ mod tests {
             let src = find(name, exe);
             eprintln!("{name}: {src:?}");
             if let Some(s) = &src {
-                for p in Preset::ALL {
+                for p in [Preset::Quality, Preset::Balanced, Preset::Performance, Preset::Competitive] {
                     eprintln!("  {}: {:?}", p.label(), preview(s, p).unwrap_or_default());
                 }
             }
@@ -442,8 +540,34 @@ mod tests {
     #[test]
     fn guides_exist_for_every_preset() {
         for g in ["overwatch", "cod", "valorant", "apex", "minecraft"] {
-            assert!(Preset::ALL.iter().all(|p| !guide(g, *p).is_empty()), "{g} is missing steps");
+            let classic = [Preset::Quality, Preset::Balanced, Preset::Performance];
+            assert!(classic.iter().all(|p| !guide(g, *p).is_empty()), "{g} is missing steps");
         }
+        for g in ["overwatch", "cod", "valorant", "apex", "cs2", "r6", "fortnite", "marvel"] {
+            assert!(!guide(g, Preset::Competitive).is_empty(), "{g} is missing competitive steps");
+        }
+    }
+
+    #[test]
+    fn competitive_games_lead_with_competitive() {
+        let cs2 = r"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe";
+        // CS2 has only competitive steps, so that's all its page offers.
+        assert_eq!(presets(find("Counter-Strike 2", cs2).as_ref(), cs2), [Preset::Competitive]);
+        assert_eq!(presets(Some(&Source::Guide("apex")), r"D:\r5apex_dx12.exe")[0], Preset::Competitive);
+        assert!(is_competitive(r"E:\Rainbow Six Siege\RainbowSix_Vulkan.exe"));
+        assert_eq!(find("Rainbow Six Siege", r"E:\R6\RainbowSix.exe"), Some(Source::Guide("r6")));
+        // Other games keep Balanced first and never see Competitive.
+        let rdr2 = presets(Some(&Source::Rdr2(PathBuf::from("x"))), r"E:\RDR2\RDR2.exe");
+        assert_eq!(rdr2, [Preset::Balanced, Preset::Quality, Preset::Performance]);
+        assert_eq!(menu_steps_for(r"D:\Fortnite\FortniteGame\Binaries\Win64\FortniteClient-Win64-Shipping.exe"), Some("fortnite"));
+    }
+
+    #[test]
+    fn unreal_competitive_keeps_shadows() {
+        let ini = "[ScalabilityGroups]\r\nsg.ShadowQuality=3\r\nsg.EffectsQuality=3\r\n";
+        let (changes, out) = unreal_edit(ini, Preset::Competitive);
+        assert!(out.contains("sg.ShadowQuality=1\r\n") && out.contains("sg.EffectsQuality=0\r\n"));
+        assert_eq!(changes.len(), 2);
     }
 
     #[test]

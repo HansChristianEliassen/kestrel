@@ -1,5 +1,5 @@
-//! The "Game settings" section of a game's page: pick Quality, Balanced or Performance and Kestrel writes the
-//! game's own settings file (with Undo), or shows the exact menu steps for games whose files aren't documented.
+//! The "Game settings" section of a game's page: pick a preset (Competitive first for competitive shooters) and
+//! Kestrel writes the game's own settings file (with Undo), or shows the exact menu steps where it can't.
 
 use eframe::egui::{RichText, Ui};
 
@@ -11,7 +11,7 @@ use crate::optimizer::game_settings::{self as gs, Preset, Source};
 impl App {
     pub(crate) fn open_game_settings(&mut self, name: String, exe: String) {
         let source = gs::find(&name, &exe);
-        let preset = Preset::Balanced;
+        let preset = gs::presets(source.as_ref(), &exe)[0];
         self.gaming.on_hdd = crate::optimizer::health::on_hard_drive(&exe);
         let changes = source.as_ref().map(|s| gs::preview(s, preset).unwrap_or_default()).unwrap_or_default();
         self.gaming.settings = Some(SettingsDialog { name, exe, source, preset, changes });
@@ -23,7 +23,8 @@ impl App {
         group(ui, |ui| {
             row(ui, 0, |ui| {
                 let mut p = d.preset;
-                if segmented(ui, &mut p, &Preset::ALL.map(|p| (p, p.label()))) {
+                let offered: Vec<(Preset, &str)> = gs::presets(d.source.as_ref(), &d.exe).into_iter().map(|p| (p, p.label())).collect();
+                if offered.len() > 1 && segmented(ui, &mut p, &offered) {
                     d.preset = p;
                     changed = true;
                 }
@@ -47,6 +48,13 @@ impl App {
                             ui.label(strong(format!("{} setting{} change:", d.changes.len(), if d.changes.len() == 1 { "" } else { "s" })));
                             for (name, from, to) in &d.changes {
                                 ui.label(RichText::new(format!("{name}: {from} \u{2192} {to}")).color(TEXT_2));
+                            }
+                        }
+                        if let (Some(game), Preset::Competitive) = (gs::menu_steps_for(&d.exe), d.preset) {
+                            ui.add_space(S2);
+                            ui.label(strong("Then in the game's menu:"));
+                            for (i, step) in gs::guide(game, d.preset).iter().enumerate() {
+                                ui.label(format!("{}. {step}", i + 1));
                             }
                         }
                         if matches!(source, Source::Rdr2(_)) {
