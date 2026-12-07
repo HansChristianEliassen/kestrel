@@ -1,6 +1,6 @@
 [package]
 name = "kestrel"
-version = "0.40.0"
+version = "0.40.1"
 edition = "2021"
 description = "Lightweight Windows cleaner and gaming optimizer"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -9,7 +9,7 @@ repository = "https://github.com/HansChristianEliassen/kestrel"
 default-run = "kestrel"
 
 [dependencies]
-eframe = "=0.31.1"
+eframe = { version = "=0.31.1", features = ["wgpu"] }
 winreg = "=0.52.0"
 windows = { version = "=0.58.0", features = [
     "ApplicationModel",

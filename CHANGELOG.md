@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.40.1: Opens without OpenGL
+- **Kestrel now opens on PCs without OpenGL 2,** such as virtual machines without 3D acceleration and some remote desktops. Before, no window appeared. Kestrel still uses OpenGL when it can, and otherwise draws with Direct3D, which works even without a graphics driver.
+
 ## 0.40.0: Drivers
 **Apps > Drivers** replaces the short Windows Update list with a full driver check, like Snappy Driver Installer but with official drivers only.
 - **Every device on this PC** with its current driver, the way Device Manager sees them. Devices without a driver are listed first.

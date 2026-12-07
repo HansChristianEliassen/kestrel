@@ -34,7 +34,17 @@ fn main() -> eframe::Result {
     if !shots && !system::claim_single_instance(relaunched) {
         return Ok(());
     }
+    // OpenGL first; machines without OpenGL 2+ (VMs without 3D acceleration, remote desktops) fall back to wgpu,
+    // which draws through Direct3D 12 and its software renderer (WARP) when there's no GPU.
+    run(eframe::Renderer::Glow).or_else(|e| {
+        utils::log(&format!("OpenGL unavailable ({e}), using Direct3D"));
+        run(eframe::Renderer::Wgpu)
+    })
+}
+
+fn run(renderer: eframe::Renderer) -> eframe::Result {
     let options = eframe::NativeOptions {
+        renderer,
         viewport: egui::ViewportBuilder::default()
             .with_title("Kestrel")
             .with_icon(icon())
