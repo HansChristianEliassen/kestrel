@@ -248,7 +248,8 @@ impl App {
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                     .show(ui, |ui| {
                         let mut heading = None;
-                        for p in Page::ALL.into_iter().filter(|p| *p != Page::Settings) {
+                        let advanced = self.advanced;
+                        for p in Page::ALL.into_iter().filter(|p| *p != Page::Settings && (advanced || p.basic())) {
                             // A small heading where a group starts (Play, Optimize, Maintain); just a gap when collapsed.
                             if p.group() != heading {
                                 heading = p.group();
@@ -452,11 +453,15 @@ impl App {
         let changed = self.gaming.status.iter().filter(|s| s.1).count();
         let mut steps: Vec<(Status, &str, String, &str, Go)> = vec![
             match (self.cleaner.items.is_empty(), found) {
+                (true, _) if self.cleaner.scan.running() => {
+                    (Status::Neutral, "Clean up", "Looking for junk files…".into(), "View", Go::Clean)
+                }
                 (true, _) => (Status::Neutral, "Clean up", "Temporary files and leftovers: not scanned yet".into(), "Scan", Go::Clean),
                 (false, b) if b >= 500 << 20 => (Status::Caution, "Clean up", format!("{} to clean up", fmt_bytes(b)), "Review", Go::Clean),
                 (false, b) => (Status::Ok, "Clean up", format!("Only {} of junk", fmt_bytes(b)), "Review", Go::Clean),
             },
             match self.upgrades.apps.as_ref().map(Vec::len) {
+                None if self.upgrades.apps_job.running() => (Status::Neutral, "App updates", "Checking…".into(), "View", Go::Apps),
                 None => (Status::Neutral, "App updates", "Not checked yet".into(), "Check", Go::Apps),
                 Some(0) => (Status::Ok, "App updates", "Every app is up to date".into(), "View", Go::Apps),
                 Some(n) => (Status::Caution, "App updates", format!("{} available", count(n, "update")), "View", Go::Apps),
@@ -508,6 +513,7 @@ impl App {
                 self.go(Page::Apps, &ctx);
                 if self.upgrades.apps.is_none() {
                     self.check_app_updates(&ctx);
+                    self.upgrades.apps_auto = false; // asked for now, so a failure is shown
                 }
             }
             Some(Go::Drivers) => {
@@ -1531,6 +1537,22 @@ impl App {
             }
         }
 
+        section(ui, "Pages", |_| {});
+        let mut advanced_changed = false;
+        group(ui, |ui| {
+            let note = "Shows every page in the sidebar: Game Mode, Windows, Graphics, Network & input, Apps, Drivers and Health & tools. Off, the sidebar keeps Home, Games and Clean up, which is all most players need.";
+            setting_row(ui, 0, RichText::new("Advanced mode").color(TEXT), note, |ui| {
+                advanced_changed = toggle(ui, &mut self.advanced).changed();
+            });
+        });
+        if advanced_changed {
+            let path = data_dir().join(crate::app::ADVANCED_FILE);
+            let saved = if self.advanced { std::fs::write(&path, b"") } else { std::fs::remove_file(&path) };
+            if let Err(e) = saved {
+                self.show_error("Advanced mode", format!("Couldn't save the choice, so it resets when Kestrel restarts: {e}"));
+            }
+        }
+
         section(ui, "Window", |_| {});
         let cfg = &mut self.gamemode.config;
         let mut save = false;
@@ -1746,9 +1768,30 @@ impl App {
                 OptStage::Scanning => progress(ui, "Checking what slows games down on this PC…"),
                 OptStage::Applying => progress(ui, "Applying your approved changes…"),
                 OptStage::Review => {
-                    secondary(ui, "Untick anything you don't want. Nothing changes until you confirm.");
-                    ui.add_space(S3);
-                    egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                    let n = self.opt.tweaks.iter().filter(|(_, on)| *on).count()
+                        + usize::from(self.opt.refresh_on && !self.opt.refresh.is_empty())
+                        + self.opt.startup_off.iter().filter(|(_, on, _)| *on).count()
+                        + usize::from(self.opt.gm_on)
+                        + usize::from(self.opt.memory_integrity == Some(true))
+                        + usize::from(self.opt.extras_on && !self.opt.extras.is_empty());
+                    let (files, bytes) =
+                        self.opt.items.iter().filter(|i| i.selected).fold((0, 0), |(c, b), i| (c + i.found.count, b + i.found.bytes));
+                    let plural = |n: u64, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+                    ui.label(format!(
+                        "Kestrel will change {} and delete {} ({}).",
+                        plural(n as u64, "setting", "settings"),
+                        plural(files, "junk file", "junk files"),
+                        fmt_bytes(bytes)
+                    ));
+                    ui.add_space(S1);
+                    secondary(ui, "Settings can be undone from Settings > Restore everything. Deleted files don't go to the Recycle Bin.");
+                    ui.add_space(S2);
+                    if link(ui, if self.opt.details { "Hide details" } else { "See details" }).clicked() {
+                        self.opt.details = !self.opt.details;
+                    }
+                    if self.opt.details {
+                        ui.add_space(S2);
+                        egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
                         let heading = |ui: &mut Ui, text: &str| {
                             ui.add_space(S2);
                             ui.label(strong(text));
@@ -1857,36 +1900,16 @@ impl App {
                                 });
                         }
                     });
-                    ui.add_space(S3);
-                    ui.add_enabled_ui(admin, |ui| checkbox(ui, &mut self.opt.restore_point, "Create a Windows restore point first"))
-                        .response
-                        .on_disabled_hover_text("Needs administrator rights (Settings > Restart as administrator).");
+                        ui.add_space(S3);
+                        ui.add_enabled_ui(admin, |ui| checkbox(ui, &mut self.opt.restore_point, "Create a Windows restore point first"))
+                            .response
+                            .on_disabled_hover_text("Needs administrator rights (Settings > Restart as administrator).");
+                    }
                     dialog_buttons(ui, |ui| {
                         if button(ui, true, "Cancel").clicked() {
                             next = Some(OptStage::Closed);
                         }
-                        if accent_button(ui, true, "Continue").clicked() {
-                            next = Some(OptStage::Confirm);
-                        }
-                    });
-                }
-                OptStage::Confirm => {
-                    let n = self.opt.tweaks.iter().filter(|(_, on)| *on).count()
-                        + usize::from(self.opt.refresh_on && !self.opt.refresh.is_empty())
-                        + self.opt.startup_off.iter().filter(|(_, on, _)| *on).count()
-                        + usize::from(self.opt.gm_on)
-                        + usize::from(self.opt.memory_integrity == Some(true))
-                        + usize::from(self.opt.extras_on && !self.opt.extras.is_empty());
-                    let (files, bytes) =
-                        self.opt.items.iter().filter(|i| i.selected).fold((0, 0), |(c, b), i| (c + i.found.count, b + i.found.bytes));
-                    ui.label(format!("Apply {n} setting change(s) and delete {files} item(s) ({})?", fmt_bytes(bytes)));
-                    ui.add_space(S1);
-                    secondary(ui, "Settings can be undone from Settings > Restore everything. Deleted files don't go to the Recycle Bin.");
-                    dialog_buttons(ui, |ui| {
-                        if button(ui, true, "Back").clicked() {
-                            next = Some(OptStage::Review);
-                        }
-                        apply = accent_button(ui, true, "Apply").clicked();
+                        apply = accent_button(ui, n > 0 || files > 0, "Apply").clicked();
                     });
                 }
                 OptStage::Done(lines) => {

@@ -60,6 +60,11 @@ impl Page {
         }
     }
 
+    /// Shown in the sidebar without Advanced mode: what someone who just wants to play needs.
+    pub fn basic(self) -> bool {
+        matches!(self, Page::Dashboard | Page::Games | Page::Cleaner | Page::Settings)
+    }
+
     /// The sidebar heading a page sits under: what you're there to do.
     pub fn group(self) -> Option<&'static str> {
         match self {
@@ -545,7 +550,6 @@ pub enum OptStage {
     Closed,
     Scanning,
     Review,
-    Confirm,
     Applying,
     Done(Vec<String>),
 }
@@ -656,6 +660,8 @@ pub struct OptState {
     pub items: Vec<CleanItem>,
     pub startup_enabled: usize,
     pub restore_point: bool,
+    /// The review list is open; the dialog starts with a one-line summary.
+    pub details: bool,
     pub refresh: Vec<(String, u32, u32)>,
     pub refresh_on: bool,
     pub attention: Vec<&'static str>,
@@ -675,6 +681,8 @@ pub struct UpgradeState {
     /// None until the first check.
     pub apps: Option<Vec<AppUpdate>>,
     pub apps_job: Job<Result<Vec<AppUpdate>, String>>,
+    /// The running check started by itself when Home opened: a failure (offline) is logged, not shown.
+    pub apps_auto: bool,
     /// Ids ticked for "Update selected".
     pub apps_selected: std::collections::HashSet<String>,
     /// One `winget upgrade` after another: result lines.

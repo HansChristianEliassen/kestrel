@@ -1,9 +1,9 @@
 # Kestrel
 
 A small native Windows 11 cleaner and gaming optimizer written in Rust (egui).
-No services, no telemetry, nothing runs until you click. Kestrel only goes online when you ask it to: the optional
-update check (asked on first launch, at most once a day, to github.com), and the checks you start for apps (winget),
-drivers (Windows Update and the Microsoft Update Catalog) and the NVIDIA driver (nvidia.com).
+No services, no telemetry, nothing changes until you click. Opening Home looks for junk files and app updates (winget);
+otherwise Kestrel only goes online when you ask it to: the optional update check (asked on first launch, at most once a
+day, to github.com), and the checks you start for drivers (Windows Update and the Microsoft Update Catalog) and the NVIDIA driver (nvidia.com).
 
 Free for personal and other noncommercial use. Selling it or using it commercially needs the author's permission (see [License](#license)).
 
@@ -12,7 +12,7 @@ Get `kestrel.exe` from the [latest release](https://github.com/HansChristianElia
 
 ## Features
 
-The interface follows a small Windows 11-style design system described in [DESIGN.md](DESIGN.md). A sidebar grouped by what you want to do (collapsible to icons), with a Game Mode switch: **Home** (Set up this PC for gaming, your games, next steps, this PC's health); **Play:** Games (each game has its own page with Play and tabs for Measure, Game settings and Game Mode) and Game Mode; **Optimize:** Windows (Performance with profiles, Startup apps, Services, Privacy), Graphics, and Network & input (connection test, input test); **Maintain:** Clean up, Apps (Installed with Microsoft Edge removal, Get apps, Updates), Drivers (Devices, NVIDIA driver) and Health & tools (Health checks, System analysis, Clean test); plus Settings. A status bar shows a settings search (every switch on every page, flippable right in the results), the version, what Kestrel is doing and a Report a problem link. Without administrator rights, switches that change Windows for every user are shown locked, with a Restart as administrator button.
+The interface follows a small Windows 11-style design system described in [DESIGN.md](DESIGN.md). A sidebar grouped by what you want to do (collapsible to icons), with a Game Mode switch. It shows Home, Games and Clean up; Settings > Advanced mode adds the rest: **Home** (Set up this PC for gaming, your games, next steps, this PC's health); **Play:** Games (each game has its own page with Play and tabs for Measure, Game settings and Game Mode) and Game Mode; **Optimize:** Windows (Performance with profiles, Startup apps, Services, Privacy), Graphics, and Network & input (connection test, input test); **Maintain:** Clean up, Apps (Installed with Microsoft Edge removal, Get apps, Updates), Drivers (Devices, NVIDIA driver) and Health & tools (Health checks, System analysis, Clean test); plus Settings. A status bar shows a settings search (every switch on every page, flippable right in the results), the version, what Kestrel is doing and a Report a problem link. Without administrator rights, switches that change Windows for every user are shown locked, with a Restart as administrator button.
 
 | Where | What it does | How |
 |---|---|---|

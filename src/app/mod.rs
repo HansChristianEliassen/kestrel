@@ -34,6 +34,8 @@ pub struct App {
     pub(crate) profile: ProfileState,
     pub(crate) tools_tab: ToolsTab,
     pub(crate) sidebar_collapsed: bool,
+    /// Advanced mode: the sidebar shows every page, not just Home, Games and Clean up.
+    pub(crate) advanced: bool,
     pub(crate) net: NetTestState,
     pub(crate) input: InputTestState,
     pub(crate) setup: SetupState,
@@ -92,6 +94,7 @@ impl App {
             profile: ProfileState { applied: crate::optimizer::profiles::has_record(), ..Default::default() },
             tools_tab: ToolsTab::default(),
             sidebar_collapsed: false,
+            advanced: crate::utils::data_dir().join(ADVANCED_FILE).exists(),
             net: NetTestState::default(),
             input: InputTestState::default(),
             setup: SetupState::default(),
@@ -1005,8 +1008,10 @@ impl App {
                     self.upgrades.apps_selected.retain(|id| list.iter().any(|a| &a.id == id));
                     self.upgrades.apps = Some(list);
                 }
+                Err(e) if self.upgrades.apps_auto => crate::utils::log(&format!("App updates: automatic check failed: {e}")),
                 Err(e) => self.show_error("Couldn't check for app updates", e),
             }
+            self.upgrades.apps_auto = false;
         }
         if let Some(lines) = self.upgrades.install.poll() {
             self.upgrades.queue.clear();
@@ -1209,6 +1214,7 @@ impl App {
             self.opt.refresh = found.refresh;
             self.opt.attention = found.attention;
             self.opt.restore_point = self.admin;
+            self.opt.details = false;
             self.opt.stage = OptStage::Review;
         }
         if let Some(mut lines) = self.opt.apply.poll() {
@@ -1273,6 +1279,8 @@ pub(crate) fn apply_tweaks(tweaks: &[Tweak]) -> Vec<String> {
 }
 
 /// Line prefixes the result summary groups by.
+/// Its presence in the data folder turns Advanced mode on.
+pub(crate) const ADVANCED_FILE: &str = "advanced-mode";
 pub(crate) const ALREADY: &str = "Already set: ";
 pub(crate) const NOT_NEEDED: &str = "Not needed: ";
 
@@ -1357,6 +1365,15 @@ impl eframe::App for App {
         if self.page == Page::Dashboard && !self.overview_requested {
             self.overview_requested = true;
             self.refresh_gaming(ctx);
+            // Home's Next steps fill in by themselves: both only read. Drivers stay on a click, because their check
+            // paces dozens of Microsoft Update Catalog searches and can take minutes.
+            if self.cleaner.items.is_empty() {
+                self.start_scan(ctx);
+            }
+            if self.upgrades.apps.is_none() && !self.upgrades.apps_job.running() {
+                self.check_app_updates(ctx);
+                self.upgrades.apps_auto = true;
+            }
         }
         egui::SidePanel::left("nav")
             .exact_width(if self.sidebar_collapsed { 60.0 } else { 220.0 })

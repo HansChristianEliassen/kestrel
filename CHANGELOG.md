@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.42.0: Fewer clicks
+**Made for people who just want to play.** Kestrel had grown to eleven pages and a setup that took four clicks. Most players need far less, so the rest now waits until you ask for it.
+- **A shorter sidebar:** Home, Games and Clean up. Everything else (Game Mode, Windows, Graphics, Network & input, Apps, Drivers, Health & tools) is one switch away, under Settings > Advanced mode. Nothing was removed, and the Game Mode switch stays at the bottom of the sidebar.
+- **Set up in one step:** the dialog opens with one sentence saying what will change and how much space it frees, then Apply. The full list of tick boxes is under See details. The Confirm screen is gone, because the summary already says the same thing. The choices that need thought, such as memory integrity and removing preinstalled extras, stay unticked.
+- **Home checks by itself:** opening Home looks for junk files and app updates, so Next steps shows real numbers instead of "Not checked yet". Both checks only read. If the app check can't get online, it's noted in the log instead of an error you have to close. Drivers still wait for a click, because their check takes minutes.
+
 ## 0.41.0: Easier to find your way, and Edge removal
 **A clearer layout.** The sidebar had grown into a long flat list, and some things lived in two places. Now each thing lives in one place, grouped by what you want to do.
 - **Sidebar groups:** Play (Games, Game Mode), Optimize (Windows, Graphics, Network & input), Maintain (Clean up, Apps, Drivers, Health & tools).
