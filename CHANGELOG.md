@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.43.0: A new layout, Play that works, and Competitive settings
+**A new layout.** The long sidebar is now a rail of round icons with a list of pages next to it, the way chat apps show servers and channels.
+- **The rail:** Home (the Kestrel bird), Games, Optimize, Clean up, Apps & drivers, and Health & tools. An amber dot means something there is worth a look.
+- **The list column:** the area's pages under small headings. They replace the tabs inside pages, and the entry that needs attention shows the same amber dot with what's waiting (for example "1" update or "502 MB" of junk).
+- **Your profile** at the bottom (your Windows name, with a green dot when Kestrel runs as administrator) opens Settings, now split into Personalization, Your setup, Permissions & updates, Recovery and About. The Game Mode switch sits just above it.
+- **Settings pages show what's recommended first,** with "Show every setting" for the rest. The Advanced mode switch from 0.42 is gone: nothing is hidden any more.
+
+**Play starts the game.** Battle.net and Riot games refuse to start from their own .exe, so Play turned Game Mode on and nothing happened. Play now asks the game's launcher (Battle.net, Riot Client, Steam or Epic) to start it. If a game still doesn't start within 3 minutes, Game Mode turns itself off.
+
+**Game Mode finds your games.** With automatic Game Mode on, Kestrel looks for newly installed games each time it starts and adds them to the Game Mode list, with a notice naming them. **Scan for games** on Your games does it right away. Games you remove from the list stay removed.
+
+**Competitive settings** for CS2, Apex Legends, Valorant, Rainbow Six Siege, Overwatch, Call of Duty, Fortnite and Marvel Rivals: a Competitive preset leads on their page, with what most pros use (from prosettings.net's guides): the lowest input delay and nothing that hides enemies.
+- **Fortnite and Marvel Rivals:** one click writes their quality settings (saved first, with Undo); shadows stay at Medium because they give players away. A few menu steps follow for what only the game's menu sets.
+- **The others:** exact menu steps. Their settings files aren't documented, so Kestrel doesn't write them.
+
+**Measure is gone.** Few players used it. A game's page now opens on Game settings. Anything Measure changed before can still be undone where it always could.
+
 ## 0.42.1: Spotify is no longer a preinstalled extra
 **Set up could uninstall Spotify.** Windows pushes small placeholder versions of Spotify, Disney+ and King's games (Candy Crush), so Kestrel listed them as preinstalled extras. But once you install the real app from the Store, it has the same package name, so Kestrel couldn't tell your Spotify from the placeholder.
 - **Microsoft's own apps only:** the extras list now holds only apps Microsoft makes, and a test keeps it that way.
