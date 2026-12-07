@@ -30,8 +30,11 @@ impl App {
 
     /// Drivers: every device's driver, and the NVIDIA Driver Optimizer.
     pub(crate) fn drivers_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Drivers", "Newer official drivers for every device, the chipset, and the NVIDIA driver without its extras.");
-        pivot(ui, &mut self.drivers_view, &[(DriversTab::Devices, "Devices"), (DriversTab::Nvidia, "NVIDIA driver")]);
+        page_header(
+            ui,
+            self.entry_title(),
+            "Newer official drivers for every device, the chipset, and the NVIDIA driver without its extras.",
+        );
         match self.drivers_view {
             DriversTab::Devices => self.drivers_tab(ui),
             DriversTab::Nvidia => self.driver_optimizer(ui),
@@ -118,11 +121,10 @@ impl App {
     }
 
     pub(crate) fn tools_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Health & tools", "What Kestrel finds on this PC, what Windows runs, and a clean test to rule out other software.");
-        pivot(
+        page_header(
             ui,
-            &mut self.tools_tab,
-            &[(ToolsTab::Health, "Health checks"), (ToolsTab::Analysis, "System analysis"), (ToolsTab::CleanTest, "Clean test")],
+            self.entry_title(),
+            "What Kestrel finds on this PC, what Windows runs, and a clean test to rule out other software.",
         );
         match self.tools_tab {
             ToolsTab::Health => self.page_checks(ui, None),

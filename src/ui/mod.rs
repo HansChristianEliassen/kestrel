@@ -15,10 +15,11 @@ mod privacy;
 mod profiles;
 mod services;
 mod setup;
+pub(crate) mod shell;
 mod updates;
 mod upgrades;
 
-use eframe::egui::{self, vec2, Align, Align2, Color32, CornerRadius, FontId, Label, Layout, RichText, Sense, Stroke, TextStyle, Ui};
+use eframe::egui::{self, vec2, Align, Color32, CornerRadius, FontId, Label, Layout, RichText, Sense, Stroke, TextStyle, Ui};
 
 use crate::app::state::{Action, AppsTab, CleanupTab, Confirm, GamingState, OptStage, Page, SortBy, WindowsTab};
 use crate::app::App;
@@ -93,37 +94,6 @@ pub fn apply_theme(ctx: &egui::Context) {
     ctx.set_style_of(egui::Theme::Dark, style);
 }
 
-/// Sidebar logo size; the bird fills about two thirds of it.
-const BRAND: f32 = 36.0;
-
-fn nav_item(ui: &mut Ui, page: Page, selected: bool, collapsed: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, page.label()));
-    let painter = ui.painter();
-    if selected || resp.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(R_CONTROL + 2), if selected { LAYER } else { Color32::from_rgb(0x24, 0x24, 0x24) });
-    }
-    if selected {
-        let pill = egui::Rect::from_center_size(egui::pos2(rect.left() + 1.5, rect.center().y), vec2(3.0, 14.0));
-        painter.rect_filled(pill, CornerRadius::same(2), ACCENT);
-    }
-    let color = if selected { TEXT } else { TEXT_2 };
-    // Icons in a fixed 16 px box, labels on one baseline.
-    painter.text(egui::pos2(rect.left() + 22.0, rect.center().y), Align2::CENTER_CENTER, page.icon(), icon_font(16.0), color);
-    if !collapsed {
-        let font = if selected { semibold(BODY) } else { FontId::proportional(BODY) };
-        painter.text(rect.left_center() + vec2(42.0, 0.0), Align2::LEFT_CENTER, page.label(), font, color);
-    }
-    if resp.has_focus() {
-        painter.rect_stroke(rect.shrink(1.0_f32), CornerRadius::same(R_CONTROL), Stroke::new(2.0_f32, TEXT), egui::StrokeKind::Inside);
-    }
-    if collapsed {
-        resp.on_hover_text(page.label())
-    } else {
-        resp
-    }
-}
-
 /// Which page shows a Windows setting.
 pub(crate) fn tweak_page(t: Tweak) -> Page {
     match t {
@@ -167,150 +137,7 @@ pub(crate) fn search_matches(query: &str, build: u32, has_backup: impl Fn(Tweak)
     groups
 }
 
-/// A square button showing one icon, with a tooltip.
-fn icon_button(ui: &mut Ui, glyph: &str, tip: &str) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, CornerRadius::same(R_CONTROL), Color32::from_rgb(0x2a, 0x2a, 0x2a));
-    }
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, icon_font(14.0), TEXT_2);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
-    resp.on_hover_text(tip).clicked()
-}
-
 impl App {
-    pub(crate) fn sidebar(&mut self, ui: &mut Ui) {
-        let collapsed = self.sidebar_collapsed;
-        let brand = self
-            .brand
-            .get_or_insert_with(|| {
-                // Just the bird (no tile), drawn at its exact on-screen pixel size so it stays sharp.
-                let n = (BRAND * ui.ctx().pixels_per_point()).round() as usize;
-                let image = egui::ColorImage::from_rgba_unmultiplied([n, n], &crate::logo::rgba(n, false));
-                ui.ctx().load_texture("brand", image, egui::TextureOptions::LINEAR)
-            })
-            .clone();
-        let mut toggle_side = false;
-        ui.horizontal(|ui| {
-            // Page icons start 14 px into their row and labels at 42 px; the bird starts a quarter into its square.
-            let row = ui.cursor().left();
-            ui.spacing_mut().item_spacing.x = 0.0;
-            ui.add_space(14.0 - BRAND * 0.25);
-            ui.add(egui::Image::new(&brand).fit_to_exact_size(vec2(BRAND, BRAND)));
-            if !collapsed {
-                // Painted like the page names (nav_item), so it starts exactly where they do.
-                let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width() - 28.0, BRAND), Sense::hover());
-                resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Kestrel"));
-                ui.painter().text(egui::pos2(row + 42.0, rect.center().y), Align2::LEFT_CENTER, "Kestrel", semibold(15.0), TEXT);
-                toggle_side = icon_button(ui, icon::MENU, "Collapse the sidebar");
-            }
-        });
-        if collapsed {
-            ui.add_space(S2);
-            ui.horizontal(|ui| {
-                ui.add_space(8.0);
-                toggle_side = icon_button(ui, icon::MENU, "Expand the sidebar");
-            });
-        }
-        ui.add_space(S4);
-        ui.spacing_mut().item_spacing.y = 2.0;
-        let mut nav = None;
-        let page = self.page;
-        // The bottom block (status, Settings, Game Mode) is placed first, then the page list fills the space above
-        // it and scrolls when the window is short, so no page ever hides behind the Game Mode card.
-        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            if !collapsed {
-                ui.horizontal(|ui| {
-                    ui.add_space(14.0);
-                    let (kind, text) = if self.admin { (Status::Ok, "Administrator") } else { (Status::Neutral, "Standard user") };
-                    status(ui, kind, text);
-                });
-                ui.add_space(S2);
-            }
-            if nav_item(ui, Page::Settings, self.page == Page::Settings, collapsed).clicked() {
-                nav = Some(Page::Settings);
-            }
-            ui.add_space(S2);
-            if collapsed {
-                if self.gamemode.on.is_some() {
-                    ui.horizontal(|ui| {
-                        ui.add_space(14.0);
-                        status(ui, Status::Ok, "").on_hover_text("Game Mode is on");
-                    });
-                }
-            } else {
-                self.game_mode_card(ui);
-            }
-            ui.add_space(S2);
-            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink(false)
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .show(ui, |ui| {
-                        let mut heading = None;
-                        let advanced = self.advanced;
-                        for p in Page::ALL.into_iter().filter(|p| *p != Page::Settings && (advanced || p.basic())) {
-                            // A small heading where a group starts (Play, Optimize, Maintain); just a gap when collapsed.
-                            if p.group() != heading {
-                                heading = p.group();
-                                if heading.is_some() {
-                                    ui.add_space(S2);
-                                }
-                                if let (Some(g), false) = (heading, collapsed) {
-                                    ui.horizontal(|ui| {
-                                        ui.add_space(14.0);
-                                        ui.label(RichText::new(g).size(CAPTION).color(TEXT_3));
-                                    });
-                                }
-                            }
-                            if nav_item(ui, p, page == p, collapsed).clicked() {
-                                nav = Some(p);
-                            }
-                        }
-                    });
-            });
-        });
-        if toggle_side {
-            self.sidebar_collapsed = !self.sidebar_collapsed;
-        }
-        if let Some(p) = nav {
-            self.go(p, ui.ctx());
-        }
-    }
-
-    /// The Game Mode switch, always at hand at the bottom of the sidebar.
-    fn game_mode_card(&mut self, ui: &mut Ui) {
-        let gm = &self.gamemode;
-        let busy = gm.job.running();
-        let mut on = gm.on.is_some();
-        let games = gm.config.games.len();
-        let line = match &gm.on {
-            Some(o) => o.game.as_ref().map_or("On until you turn it off".to_string(), |g| format!("On for {g}")),
-            None if gm.config.auto => format!("Turns on with {games} game{}", if games == 1 { "" } else { "s" }),
-            None => "Quiets your PC while you play".to_string(),
-        };
-        let mut changed = false;
-        egui::Frame::default()
-            .fill(LAYER)
-            .stroke(Stroke::new(1.0_f32, STROKE))
-            .corner_radius(CornerRadius::same(R_GROUP))
-            .inner_margin(egui::Margin::same(12))
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                // The sidebar's bottom area stacks upwards: the caption first puts it below the title.
-                caption(ui, line);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Game Mode").font(semibold(BODY)).color(TEXT));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        changed = ui.add_enabled_ui(!busy, |ui| toggle(ui, &mut on)).inner.changed();
-                    });
-                });
-            });
-        if changed {
-            self.set_game_mode(ui.ctx(), on);
-        }
-    }
-
     /// Version, what Kestrel is doing right now, and where to report a problem: above every page.
     pub(crate) fn status_bar(&mut self, ui: &mut Ui) {
         let (kind, text) = if self.clean.active.is_some() {
@@ -668,12 +495,7 @@ impl App {
     }
 
     pub(crate) fn cleaner_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Clean up", "Free up space. Nothing is deleted until you confirm.");
-        pivot(
-            ui,
-            &mut self.cleaner.tab,
-            &[(CleanupTab::Junk, "Junk files"), (CleanupTab::Large, "Large files"), (CleanupTab::Usage, "Disk usage")],
-        );
+        page_header(ui, self.entry_title(), "Free up space. Nothing is deleted until you confirm.");
         if self.cleaner.tab == CleanupTab::Usage {
             self.disk_usage_tab(ui);
             return;
@@ -992,8 +814,7 @@ fn uninstall_confirm(apps: Vec<InstalledApp>) -> Confirm {
 
 impl App {
     pub(crate) fn apps_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Apps", "You confirm every change.");
-        pivot(ui, &mut self.apps.tab, &[(AppsTab::Installed, "Installed"), (AppsTab::Get, "Get apps"), (AppsTab::Updates, "Updates")]);
+        page_header(ui, self.entry_title(), "You confirm every change.");
         match self.apps.tab {
             AppsTab::Get => return self.get_apps_tab(ui),
             AppsTab::Updates => return self.upgrades_page(ui),
@@ -1270,19 +1091,8 @@ impl App {
     }
 
     pub(crate) fn windows_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Windows", "Every change can be undone.");
-        let mut tab = self.gaming.windows_tab;
-        pivot(
-            ui,
-            &mut tab,
-            &[
-                (WindowsTab::Performance, "Performance"),
-                (WindowsTab::Startup, "Startup apps"),
-                (WindowsTab::Services, "Services"),
-                (WindowsTab::Privacy, "Privacy"),
-            ],
-        );
-        self.gaming.windows_tab = tab;
+        page_header(ui, self.entry_title(), "Every change can be undone.");
+        let tab = self.gaming.windows_tab;
         match tab {
             WindowsTab::Performance => self.settings_list(ui, Page::Windows),
             WindowsTab::Startup => self.startup_page(ui),
@@ -1377,28 +1187,37 @@ impl App {
 
         let mut flipped = None;
         let lists: &[(&str, Option<bool>)] = match page {
-            Page::Windows => &[("Recommended", Some(true)), ("Advanced", Some(false))],
-            Page::Gpu => &[("Settings", Some(true)), ("Max FPS: more frames, each at a cost", Some(false))],
+            Page::Windows => &[("Recommended for you", Some(true)), ("Advanced", Some(false))],
+            Page::Gpu => &[("Recommended for you", Some(true)), ("Max FPS: more frames, each at a cost", Some(false))],
             _ => &[("Settings", None)],
         };
         // Which list a setting belongs to: Windows splits by the Balanced preset, GPU puts the Max FPS switches apart.
         let first = |t: &Tweak| if windows { Preset::Balanced.includes(*t) } else { t.boost().is_none() };
-        for &(title, recommended) in lists {
+        let has_backup = |g: &GamingState, t: &Tweak| g.status.get(t.index()).is_some_and(|s| s.1);
+        // Windows 10-only setting: shown only so an old change can still be reverted.
+        let in_list = |g: &GamingState, t: &Tweak, recommended: Option<bool>| {
+            !t.is_privacy() && in_page(t) && recommended.is_none_or(|r| first(t) == r) && listed(*t, build, has_backup(g, t))
+        };
+        // Newcomers see the recommended list; the rest is one click away and stays open until you leave the page.
+        let mut show_every = false;
+        for (i, &(title, recommended)) in lists.iter().enumerate() {
+            if i > 0 && !self.show_every {
+                let rest = lists[i..].iter().map(|l| Tweak::ALL.iter().filter(|t| in_list(g, t, l.1)).count()).sum::<usize>();
+                if rest > 0 {
+                    ui.add_space(S3);
+                    show_every = link(ui, &format!("Show every setting ({rest} more)")).clicked();
+                }
+                break;
+            }
             section(ui, title, |_| {});
             group(ui, |ui| {
-                let has_backup = |t: &Tweak| g.status.get(t.index()).is_some_and(|s| s.1);
-                // Windows 10-only setting: shown only so an old change can still be reverted.
-                let shown: Vec<Tweak> = Tweak::ALL
-                    .into_iter()
-                    .filter(|t| {
-                        !t.is_privacy() && in_page(t) && recommended.is_none_or(|r| first(t) == r) && listed(*t, build, has_backup(t))
-                    })
-                    .collect();
+                let shown: Vec<Tweak> = Tweak::ALL.into_iter().filter(|t| in_list(g, t, recommended)).collect();
                 if let Some(f) = tweak_rows(ui, g, shown, build, admin) {
                     flipped = Some(f);
                 }
             });
         }
+        self.show_every |= show_every;
         if windows {
             ui.add_space(S4);
             egui::CollapsingHeader::new(RichText::new("What Kestrel doesn't do, and why").color(TEXT_2)).show(ui, |ui| {
@@ -1513,7 +1332,31 @@ impl App {
     }
 
     pub(crate) fn settings_page(&mut self, ui: &mut Ui) {
-        page_header(ui, "Settings", "Permissions, recovery and activity.");
+        use crate::app::state::SettingsTab as T;
+        let desc = match self.settings_tab {
+            T::Personal => "How Kestrel starts and closes.",
+            T::Setup => "Take your Kestrel setup to a new PC or a fresh Windows.",
+            T::Permissions => "What Kestrel may change, and how it stays up to date.",
+            T::Recovery => "Put everything back, and see what Kestrel did.",
+            T::About => "Your PC, Kestrel and its license.",
+        };
+        page_header(ui, self.entry_title(), desc);
+        match self.settings_tab {
+            T::Personal => self.settings_personal(ui),
+            T::Setup => self.setup_section(ui, self.admin),
+            T::Permissions => {
+                self.settings_permissions(ui);
+                self.updates_section(ui);
+            }
+            T::Recovery => {
+                self.settings_recovery(ui);
+                self.settings_activity(ui);
+            }
+            T::About => self.settings_about(ui),
+        }
+    }
+
+    fn settings_permissions(&mut self, ui: &mut Ui) {
         let admin = self.admin;
         section(ui, "Permissions", |_| {});
         let mut relaunch = false;
@@ -1536,23 +1379,9 @@ impl App {
                 self.show_notice("Couldn't restart as administrator", e);
             }
         }
+    }
 
-        section(ui, "Pages", |_| {});
-        let mut advanced_changed = false;
-        group(ui, |ui| {
-            let note = "Shows every page in the sidebar: Game Mode, Windows, Graphics, Network & input, Apps, Drivers and Health & tools. Off, the sidebar keeps Home, Games and Clean up, which is all most players need.";
-            setting_row(ui, 0, RichText::new("Advanced mode").color(TEXT), note, |ui| {
-                advanced_changed = toggle(ui, &mut self.advanced).changed();
-            });
-        });
-        if advanced_changed {
-            let path = data_dir().join(crate::app::ADVANCED_FILE);
-            let saved = if self.advanced { std::fs::write(&path, b"") } else { std::fs::remove_file(&path) };
-            if let Err(e) = saved {
-                self.show_error("Advanced mode", format!("Couldn't save the choice, so it resets when Kestrel restarts: {e}"));
-            }
-        }
-
+    fn settings_personal(&mut self, ui: &mut Ui) {
         section(ui, "Window", |_| {});
         let cfg = &mut self.gamemode.config;
         let mut save = false;
@@ -1604,9 +1433,10 @@ impl App {
                 self.show_error("Settings", e);
             }
         }
+    }
 
-        self.updates_section(ui);
-
+    fn settings_recovery(&mut self, ui: &mut Ui) {
+        let admin = self.admin;
         section(ui, "Recovery", |_| {});
         let (mut restore, mut point, mut remove) = (false, false, false);
         let busy = self.gaming.apply.running();
@@ -1651,8 +1481,9 @@ impl App {
         if point {
             self.start_restore_point(ui.ctx());
         }
-        self.setup_section(ui, admin);
+    }
 
+    fn settings_activity(&mut self, ui: &mut Ui) {
         let mut reload = false;
         section(ui, "Activity", |ui| {
             // Right-to-left: the first link added ends up rightmost.
@@ -1671,7 +1502,9 @@ impl App {
                 });
             });
         });
+    }
 
+    fn settings_about(&mut self, ui: &mut Ui) {
         let (mut copy, mut diag) = (false, false);
         section(ui, "About this PC", |ui| {
             copy = link(ui, "Copy").on_hover_text("For support forums or a friend helping out.").clicked();

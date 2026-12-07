@@ -60,37 +60,156 @@ impl Page {
         }
     }
 
-    /// Shown in the sidebar without Advanced mode: what someone who just wants to play needs.
-    pub fn basic(self) -> bool {
-        matches!(self, Page::Dashboard | Page::Games | Page::Cleaner | Page::Settings)
-    }
-
-    /// The sidebar heading a page sits under: what you're there to do.
-    pub fn group(self) -> Option<&'static str> {
+    /// The rail area a page belongs to.
+    pub fn area(self) -> Area {
         match self {
-            Page::Games | Page::GameMode => Some("Play"),
-            Page::Windows | Page::Gpu | Page::Network => Some("Optimize"),
-            Page::Cleaner | Page::Apps | Page::Drivers | Page::Tools => Some("Maintain"),
-            Page::Dashboard | Page::Settings => None,
+            Page::Dashboard => Area::Home,
+            Page::Games | Page::GameMode => Area::Games,
+            Page::Windows | Page::Gpu | Page::Network => Area::Optimize,
+            Page::Cleaner => Area::Clean,
+            Page::Apps | Page::Drivers => Area::Apps,
+            Page::Tools => Area::Health,
+            Page::Settings => Area::Settings,
+        }
+    }
+}
+
+/// The round icons on the rail. Each holds a few pages, listed in the column next to it.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Area {
+    Home,
+    Games,
+    Optimize,
+    Clean,
+    Apps,
+    Health,
+    /// Opened from the profile panel, not the rail.
+    Settings,
+}
+
+impl Area {
+    /// Rail order; Settings isn't on the rail.
+    pub const RAIL: [Area; 6] = [Area::Home, Area::Games, Area::Optimize, Area::Clean, Area::Apps, Area::Health];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Area::Home => "Home",
+            Area::Games => "Games",
+            Area::Optimize => "Optimize",
+            Area::Clean => "Clean up",
+            Area::Apps => "Apps & drivers",
+            Area::Health => "Health & tools",
+            Area::Settings => "Settings",
         }
     }
 
     pub fn icon(self) -> &'static str {
         use crate::ui::components::icon;
         match self {
-            Page::Dashboard => icon::HOME,
-            Page::Games => icon::GAME,
-            Page::GameMode => icon::LIGHTNING,
-            Page::Windows => icon::SPEED,
-            Page::Gpu => icon::MONITOR,
-            Page::Network => icon::NETWORK,
-            Page::Cleaner => icon::BROOM,
-            Page::Apps => icon::APPS,
-            Page::Drivers => icon::DEVICES,
-            Page::Tools => icon::TOOLS,
-            Page::Settings => icon::SETTINGS,
+            Area::Home => icon::HOME,
+            Area::Games => icon::GAME,
+            Area::Optimize => icon::SPEED,
+            Area::Clean => icon::BROOM,
+            Area::Apps => icon::APPS,
+            Area::Health => icon::TOOLS,
+            Area::Settings => icon::SETTINGS,
         }
     }
+
+    /// The area's entries in the list column: (category heading, entries). A heading of "" draws none.
+    pub fn entries(self) -> &'static [(&'static str, &'static [(&'static str, Entry)])] {
+        use Entry as E;
+        match self {
+            Area::Home => &[("", &[("Overview", E::Page(Page::Dashboard))])],
+            Area::Games => &[("", &[("Your games", E::Page(Page::Games)), ("Game Mode", E::Page(Page::GameMode))])],
+            Area::Optimize => &[
+                (
+                    "Windows",
+                    &[
+                        ("Performance", E::Windows(WindowsTab::Performance)),
+                        ("Startup apps", E::Windows(WindowsTab::Startup)),
+                        ("Services", E::Windows(WindowsTab::Services)),
+                        ("Privacy", E::Windows(WindowsTab::Privacy)),
+                    ],
+                ),
+                ("Hardware", &[("Graphics", E::Page(Page::Gpu)), ("Network & input", E::Page(Page::Network))]),
+            ],
+            Area::Clean => &[(
+                "",
+                &[
+                    ("Junk files", E::Cleanup(CleanupTab::Junk)),
+                    ("Large files", E::Cleanup(CleanupTab::Large)),
+                    ("Disk usage", E::Cleanup(CleanupTab::Usage)),
+                ],
+            )],
+            Area::Apps => &[
+                (
+                    "Apps",
+                    &[
+                        ("Installed", E::Apps(AppsTab::Installed)),
+                        ("Get apps", E::Apps(AppsTab::Get)),
+                        ("Updates", E::Apps(AppsTab::Updates)),
+                    ],
+                ),
+                ("Drivers", &[("Devices", E::Drivers(DriversTab::Devices)), ("NVIDIA driver", E::Drivers(DriversTab::Nvidia))]),
+            ],
+            Area::Health => &[(
+                "",
+                &[
+                    ("Health checks", E::Tools(ToolsTab::Health)),
+                    ("System analysis", E::Tools(ToolsTab::Analysis)),
+                    ("Clean test", E::Tools(ToolsTab::CleanTest)),
+                ],
+            )],
+            Area::Settings => &[(
+                "",
+                &[
+                    ("Personalization", E::Settings(SettingsTab::Personal)),
+                    ("Your setup", E::Settings(SettingsTab::Setup)),
+                    ("Permissions & updates", E::Settings(SettingsTab::Permissions)),
+                    ("Recovery", E::Settings(SettingsTab::Recovery)),
+                    ("About", E::Settings(SettingsTab::About)),
+                ],
+            )],
+        }
+    }
+}
+
+/// One entry in the list column: a page, or a tab of one.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Entry {
+    Page(Page),
+    Windows(WindowsTab),
+    Cleanup(CleanupTab),
+    Apps(AppsTab),
+    Drivers(DriversTab),
+    Tools(ToolsTab),
+    Settings(SettingsTab),
+}
+
+impl Entry {
+    pub fn page(self) -> Page {
+        match self {
+            Entry::Page(p) => p,
+            Entry::Windows(_) => Page::Windows,
+            Entry::Cleanup(_) => Page::Cleaner,
+            Entry::Apps(_) => Page::Apps,
+            Entry::Drivers(_) => Page::Drivers,
+            Entry::Tools(_) => Page::Tools,
+            Entry::Settings(_) => Page::Settings,
+        }
+    }
+}
+
+/// Settings, split into the entries of its list column.
+#[derive(Clone, Copy, PartialEq, Default)]
+pub enum SettingsTab {
+    #[default]
+    Personal,
+    Setup,
+    Permissions,
+    Recovery,
+    About,
 }
 
 /// Tabs of the Windows page.
@@ -801,4 +920,22 @@ pub struct InputTestState {
 pub struct NetTestState {
     pub job: Job<Result<crate::optimizer::network::NetResult, String>>,
     pub last: Option<Result<crate::optimizer::network::NetResult, String>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_page_is_in_the_list_column_of_its_area() {
+        let areas = Area::RAIL.into_iter().chain([Area::Settings]);
+        let entries: Vec<(Area, Entry)> =
+            areas.flat_map(|a| a.entries().iter().flat_map(move |(_, l)| l.iter().map(move |(_, e)| (a, *e)))).collect();
+        for (area, e) in &entries {
+            assert!(e.page().area() == *area, "{} is listed under the wrong area", e.page().label());
+        }
+        for p in Page::ALL {
+            assert!(entries.iter().any(|(_, e)| e.page() == p), "{} can't be reached", p.label());
+        }
+    }
 }

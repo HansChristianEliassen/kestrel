@@ -8,7 +8,9 @@ use crate::cleaner::{clean_items, scan_all};
 use crate::gamemode;
 use crate::optimizer::{games, health, Preset, Tweak};
 use crate::system::{create_restore_point, is_admin, windows_build};
-use crate::ui::components::{accent_button, button, confirm, dialog, dialog_buttons, dialog_title, secondary, toasts, Toast, BG, SIDEBAR};
+use crate::ui::components::{
+    accent_button, button, confirm, dialog, dialog_buttons, dialog_title, secondary, toasts, Toast, BG, RAIL, SIDEBAR,
+};
 use crate::utils::log;
 use crate::utils::logging::read_history;
 use crate::{startup, uninstaller, update, upgrade};
@@ -33,9 +35,10 @@ pub struct App {
     pub(crate) analysis: AnalysisState,
     pub(crate) profile: ProfileState,
     pub(crate) tools_tab: ToolsTab,
-    pub(crate) sidebar_collapsed: bool,
-    /// Advanced mode: the sidebar shows every page, not just Home, Games and Clean up.
-    pub(crate) advanced: bool,
+    /// Which Settings entry is open.
+    pub(crate) settings_tab: crate::app::state::SettingsTab,
+    /// "Show every setting" was clicked on this page (reset when you leave it).
+    pub(crate) show_every: bool,
     pub(crate) net: NetTestState,
     pub(crate) input: InputTestState,
     pub(crate) setup: SetupState,
@@ -93,8 +96,8 @@ impl App {
             analysis: AnalysisState::default(),
             profile: ProfileState { applied: crate::optimizer::profiles::has_record(), ..Default::default() },
             tools_tab: ToolsTab::default(),
-            sidebar_collapsed: false,
-            advanced: crate::utils::data_dir().join(ADVANCED_FILE).exists(),
+            settings_tab: Default::default(),
+            show_every: false,
             net: NetTestState::default(),
             input: InputTestState::default(),
             setup: SetupState::default(),
@@ -489,8 +492,29 @@ impl App {
         self.toasts.push(Toast::error(title, body));
     }
 
+    /// Opens an entry of the list column: its page, on the right tab.
+    pub(crate) fn open_entry(&mut self, e: crate::app::state::Entry, ctx: &egui::Context) {
+        use crate::app::state::Entry;
+        match e {
+            Entry::Page(_) => {}
+            Entry::Windows(t) => self.gaming.windows_tab = t,
+            Entry::Cleanup(t) => self.cleaner.tab = t,
+            Entry::Apps(t) => self.apps.tab = t,
+            Entry::Drivers(t) => self.drivers_view = t,
+            Entry::Tools(t) => self.tools_tab = t,
+            Entry::Settings(t) => self.settings_tab = t,
+        }
+        if e.page() == Page::Games {
+            self.gaming.selected_game = None; // "Your games" is the list, not the last game opened
+        }
+        self.go(e.page(), ctx);
+    }
+
     /// Switches page and loads its data on first visit (never in the background otherwise).
     pub(crate) fn go(&mut self, page: Page, ctx: &egui::Context) {
+        if page != self.page {
+            self.show_every = false;
+        }
         self.page = page;
         match page {
             Page::Apps => {
@@ -1279,8 +1303,6 @@ pub(crate) fn apply_tweaks(tweaks: &[Tweak]) -> Vec<String> {
 }
 
 /// Line prefixes the result summary groups by.
-/// Its presence in the data folder turns Advanced mode on.
-pub(crate) const ADVANCED_FILE: &str = "advanced-mode";
 pub(crate) const ALREADY: &str = "Already set: ";
 pub(crate) const NOT_NEEDED: &str = "Not needed: ";
 
@@ -1304,7 +1326,7 @@ impl eframe::App for App {
                     self.drivers_view = DriversTab::Devices;
                     self.go(Page::Drivers, ctx);
                 }
-                "settings" => self.go(Page::Settings, ctx),
+                "settings" => self.open_entry(crate::app::state::Entry::Settings(crate::app::state::SettingsTab::Permissions), ctx),
                 "cleantest" => {
                     self.go(Page::Dashboard, ctx);
                     if self.clean.active.is_none() {
@@ -1375,12 +1397,18 @@ impl eframe::App for App {
                 self.upgrades.apps_auto = true;
             }
         }
-        egui::SidePanel::left("nav")
-            .exact_width(if self.sidebar_collapsed { 60.0 } else { 220.0 })
+        egui::SidePanel::left("rail")
+            .exact_width(crate::ui::shell::RAIL_W)
             .resizable(false)
             .show_separator_line(false)
-            .frame(egui::Frame::default().fill(SIDEBAR).inner_margin(egui::Margin { left: 8, right: 8, top: 16, bottom: 12 }))
-            .show(ctx, |ui| self.sidebar(ui));
+            .frame(egui::Frame::default().fill(RAIL).inner_margin(egui::Margin { left: 0, right: 0, top: 12, bottom: 12 }))
+            .show(ctx, |ui| self.rail(ui));
+        egui::SidePanel::left("list")
+            .exact_width(crate::ui::shell::LIST_W)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::default().fill(SIDEBAR).inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 8 }))
+            .show(ctx, |ui| self.list_column(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::default().fill(BG).inner_margin(egui::Margin { left: 32, right: 24, top: 24, bottom: 0 }))
             .show(ctx, |ui| {

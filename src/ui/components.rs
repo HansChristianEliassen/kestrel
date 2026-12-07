@@ -19,6 +19,8 @@ use eframe::egui::{
 pub const BG: Color32 = Color32::from_rgb(0x20, 0x20, 0x20);
 /// Navigation pane.
 pub const SIDEBAR: Color32 = Color32::from_rgb(0x1b, 0x1b, 0x1b);
+/// The rail of area icons, left of the navigation pane.
+pub const RAIL: Color32 = Color32::from_rgb(0x16, 0x16, 0x16);
 /// List groups, dialogs, notifications.
 pub const LAYER: Color32 = Color32::from_rgb(0x29, 0x29, 0x29);
 pub const LAYER_HOVER: Color32 = Color32::from_rgb(0x32, 0x32, 0x32);
@@ -114,12 +116,7 @@ pub mod icon {
     pub const SPEED: &str = "\u{EC4A}";
     pub const GAME: &str = "\u{E7FC}";
     pub const SETTINGS: &str = "\u{E713}";
-    pub const LIGHTNING: &str = "\u{E945}";
-    pub const MONITOR: &str = "\u{E7F4}";
-    pub const NETWORK: &str = "\u{E839}";
-    pub const DEVICES: &str = "\u{E772}";
     pub const TOOLS: &str = "\u{E90F}";
-    pub const MENU: &str = "\u{E700}";
 }
 
 pub fn icon_font(size: f32) -> FontId {
