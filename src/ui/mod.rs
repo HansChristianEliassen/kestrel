@@ -1261,16 +1261,17 @@ impl App {
         let mut refresh = false;
         ui.horizontal(|ui| {
             search_box(ui, &mut self.gaming.game_search, "Search games", 240.0);
+            let scanning = self.gaming.games_job.running();
+            refresh = button(ui, !scanning, "Scan for games")
+                .on_hover_text("Finds the games installed through Steam, Epic, GOG, Battle.net, EA, Riot, Ubisoft and Rockstar, and adds new ones to Game Mode so it turns on by itself.")
+                .clicked();
             add = button(ui, true, "Add a game…").on_hover_text("Choose any game's .exe file").clicked();
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if self.gaming.games_job.running() {
-                    progress(ui, "Looking for installed games");
-                } else {
-                    refresh = link(ui, "Refresh").clicked();
-                }
-            });
+            if scanning {
+                progress(ui, "Looking for games");
+            }
         });
         if refresh {
+            self.gamemode.scan_asked = true;
             self.load_games(ui.ctx());
         }
         if add {
@@ -1309,7 +1310,7 @@ impl App {
                         }
                         caption(ui, game.source);
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if row_button(ui, true, "Open").on_hover_text("Measure, tune and set up this game").clicked() {
+                            if row_button(ui, true, "Open").on_hover_text("Settings and Game Mode for this game").clicked() {
                                 open = Some(i);
                             }
                             if row_button(ui, true, "Play")

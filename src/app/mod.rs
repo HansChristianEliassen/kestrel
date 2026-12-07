@@ -157,7 +157,7 @@ impl App {
         let close = gm.config.close.clone();
         let trigger = game.clone().unwrap_or_else(|| "turned on by hand".into());
         // Turned on automatically, the game is already running; `play` clears this until the game has started.
-        gm.on = Some(GameModeOn { profile, seen: game.is_some(), game });
+        gm.on = Some(GameModeOn { profile, seen: game.is_some(), game, started: std::time::Instant::now() });
         gm.job.start(ctx, move || {
             let lines = gamemode::activate(profile, &actions, &close, &trigger);
             (lines, gamemode::is_active())
@@ -207,6 +207,14 @@ impl App {
                 on.seen = true;
             } else if on.seen {
                 self.game_mode_off(ctx);
+            } else if on.started.elapsed() >= std::time::Duration::from_secs(3 * 60) {
+                // Play started nothing (the launcher refused, or the game failed): don't stay on for a game that isn't there.
+                let game = on.game.clone().unwrap_or_default();
+                self.game_mode_off(ctx);
+                self.show_notice(
+                    "Game Mode",
+                    format!("Turned off: {game} didn't start within 3 minutes. Start it again with Play when you're ready."),
+                );
             }
             return;
         }
@@ -219,13 +227,30 @@ impl App {
     }
 
     /// Play: Game Mode with the game's profile (its Game Mode entry, or the manual profile), then the game itself,
-    /// started through Explorer so it never inherits Kestrel's administrator rights.
+    /// started the way its launcher expects (see `launch`), never with Kestrel's administrator rights.
     pub(crate) fn play(&mut self, ctx: &egui::Context, exe: &str) {
+        use crate::optimizer::launch::{how, Launch};
         let file = std::path::Path::new(exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if let Err(e) = crate::system::shell_execute("explorer.exe", &format!("\"{exe}\""), false, None) {
-            return self.show_error("Couldn't start the game", e);
+        let explorer = |target: &str| crate::system::shell_execute("explorer.exe", &format!("\"{target}\""), false, None);
+        let started = match how(exe) {
+            Launch::Uri(uri) => explorer(&uri).map(|_| uri),
+            // Started from an elevated Kestrel the launcher would run as administrator too: open it instead.
+            Launch::Command { exe: launcher, launcher: name, .. } if self.admin => {
+                self.show_notice(
+                    "Play",
+                    format!("Kestrel is running as administrator, so it opened {name} instead of starting the game with those rights. Press Play in {name}."),
+                );
+                explorer(&launcher).map(|_| launcher)
+            }
+            Launch::Command { exe: launcher, args, .. } => {
+                crate::system::shell_execute(&launcher, &args, false, None).map(|_| format!("{launcher} {args}"))
+            }
+            Launch::Exe => explorer(exe).map(|_| exe.to_string()),
+        };
+        match started {
+            Ok(how) => log(&format!("Play: started {exe} via {how}")),
+            Err(e) => return self.show_error("Couldn't start the game", e),
         }
-        log(&format!("Play: started {exe}"));
         if self.gamemode.on.is_some() {
             return; // already on; leave the running session alone
         }

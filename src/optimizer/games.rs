@@ -126,7 +126,7 @@ fn find_exes(dir: &Path, hint: &str) -> Vec<String> {
 }
 
 /// Quoted values for `key` in Valve's KeyValues text ("key"  "value" on one line).
-fn vdf_values(text: &str, key: &str) -> Vec<String> {
+pub(crate) fn vdf_values(text: &str, key: &str) -> Vec<String> {
     text.lines()
         .filter_map(|l| {
             // shortcut: doesn't handle \" inside values; game names with quotes keep a cut-off name.

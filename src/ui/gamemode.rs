@@ -112,23 +112,7 @@ impl App {
         }
 
         let mut browse = false;
-        let mut scan = false;
-        section(ui, "Games", |ui| {
-            // Right to left: the first link ends up rightmost.
-            browse = link(ui, "Browse for a game…").clicked();
-            ui.add_space(S3);
-            if self.gaming.games_job.running() {
-                progress(ui, "Looking for games");
-            } else {
-                scan = link(ui, "Scan for games")
-                    .on_hover_text("Finds the games installed through Steam, Epic, GOG, Battle.net, EA, Riot, Ubisoft and Rockstar, and adds new ones here.")
-                    .clicked();
-            }
-        });
-        if scan {
-            self.gamemode.scan_asked = true;
-            self.load_games(ui.ctx());
-        }
+        section(ui, "Games", |ui| browse = link(ui, "Browse for a game…").clicked());
         if browse {
             if let Some(exe) = pick_exe("Choose the game's .exe") {
                 self.add_game_mode_game(exe);

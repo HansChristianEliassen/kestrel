@@ -142,6 +142,7 @@ mod live {
         }
         for g in crate::optimizer::games::find_all() {
             println!("game {} [{}] {} candidates, using {} | {:?}", g.name, g.source, g.exes.len(), g.exe(), g.status);
+            println!("  play: {:?}", crate::optimizer::launch::how(g.exe()));
         }
     }
 }

@@ -17,7 +17,7 @@ impl App {
         let Some(game) = self.gaming.games.get(i) else { return };
         let (name, exe) = (game.name.clone(), game.exe().to_string());
         self.gaming.selected_game = Some(i);
-        self.gaming.game_tab = GameTab::Measure;
+        self.gaming.game_tab = GameTab::Settings;
         self.gaming.running_checked = None;
         self.open_game_settings(name, exe);
     }
@@ -26,7 +26,7 @@ impl App {
         if let Some(i) = self.gaming.selected_game.filter(|i| *i < self.gaming.games.len()) {
             return self.game_page(ui, i);
         }
-        page_header(ui, "Games", "Open a game to measure and tune it.");
+        page_header(ui, self.entry_title(), "Open a game for its settings. Play starts it with Game Mode on.");
         self.games_tab(ui);
     }
 
@@ -66,7 +66,7 @@ impl App {
         pivot(
             ui,
             &mut self.gaming.game_tab,
-            &[(GameTab::Measure, "Measure"), (GameTab::Settings, "Game settings"), (GameTab::More, "Game Mode")],
+            &[(GameTab::Settings, "Game settings"), (GameTab::More, "Game Mode"), (GameTab::Measure, "Measure FPS")],
         );
         match self.gaming.game_tab {
             GameTab::Measure => self.measure_tab(ui),

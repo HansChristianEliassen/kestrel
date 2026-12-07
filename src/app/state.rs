@@ -463,8 +463,8 @@ pub type RefreshChange = (String, u32, u32);
 /// Tabs on a game's own page.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameTab {
-    #[default]
     Measure,
+    #[default]
     Settings,
     More,
 }
@@ -680,6 +680,8 @@ pub struct GameModeOn {
     pub game: Option<String>,
     /// That game has been seen running (a session started with Play waits for the game to start).
     pub seen: bool,
+    /// When the session started: a Play session whose game never shows up ends after a while.
+    pub started: std::time::Instant,
 }
 
 pub struct GameModeState {
