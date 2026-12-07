@@ -263,134 +263,6 @@ impl App {
         self.gamemode.last_check = std::time::Instant::now();
     }
 
-    /// Applies (or with `undo`, reverts) the fixes suggested after measuring. Each kind uses its own reversible path.
-    fn apply_fixes(&mut self, ctx: &egui::Context, fixes: Vec<crate::optimizer::advice::Fix>, undo: bool) {
-        use crate::optimizer::advice::Fix;
-        use crate::optimizer::gaming::GameSetting;
-        let (mut tweaks, mut gpu, mut startup_apps, mut lines) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        for fix in &fixes {
-            match fix {
-                Fix::Tweak(t) => tweaks.push(*t),
-                Fix::GameGpu(exe) => gpu.push(exe.clone()),
-                Fix::Startup(list) => startup_apps.extend(list.iter().cloned()),
-                Fix::Refresh(list) if undo => lines.extend(health::restore_displays()),
-                Fix::Refresh(list) => self.try_refresh_fix(list.clone()),
-                Fix::GameModeFor(exe) => {
-                    let file = std::path::Path::new(exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    let cfg = &mut self.gamemode.config;
-                    if undo {
-                        // Automatic Game Mode stays on: other games in the list may rely on it.
-                        cfg.games.retain(|g| g.file_name() != file);
-                    } else if !cfg.games.iter().any(|g| g.file_name() == file) {
-                        cfg.games.push(gamemode::GameEntry { exe: exe.clone(), profile: gamemode::Profile::Performance });
-                    }
-                    if !undo {
-                        cfg.auto = true;
-                    }
-                    lines.push(match cfg.save() {
-                        Ok(()) if undo => "\u{2714} Removed the game from Game Mode".to_string(),
-                        Ok(()) => "\u{2714} Game Mode turns on by itself for this game".to_string(),
-                        Err(e) => format!("\u{2716} Game Mode: {e}"),
-                    });
-                }
-            }
-        }
-        if let Some(m) = &mut self.gaming.last {
-            if undo {
-                m.applied.clear();
-            } else {
-                m.advice.auto.clear();
-                m.applied = fixes;
-            }
-        }
-        if !startup_apps.is_empty() {
-            self.startup.loaded = false;
-        }
-        if undo {
-            // Tweaks go back through the normal restore path (refused while Game Mode is on, with a message).
-            self.start_restore(ctx, tweaks, false);
-            for exe in gpu {
-                lines.push(match GameSetting::HighPerfGpu.undo(&exe) {
-                    Ok(()) => "\u{2714} The game uses Windows' default graphics card again".into(),
-                    Err(e) => format!("\u{2716} Graphics card: {e}"),
-                });
-            }
-            for e in &startup_apps {
-                lines.push(match startup::set_enabled(e, true) {
-                    Ok(()) => format!("\u{2714} Starts with Windows again: {}", e.name),
-                    Err(err) => format!("\u{2716} {}: {err}", e.name),
-                });
-            }
-            if !lines.is_empty() {
-                self.show_notice("Fixes undone", lines.join("\n"));
-            }
-            return;
-        }
-        self.gaming.apply.start(ctx, move || {
-            lines.extend(apply_tweaks(&tweaks));
-            for exe in gpu {
-                lines.push(match GameSetting::HighPerfGpu.apply(&exe) {
-                    Ok(()) => "\u{2714} The game now uses the fast graphics card (next time it starts)".into(),
-                    Err(e) => format!("\u{2716} Fast graphics card: {e}"),
-                });
-            }
-            for e in &startup_apps {
-                lines.push(match startup::set_enabled(e, false) {
-                    Ok(()) => format!("\u{2714} Doesn't start with Windows anymore: {}", e.name),
-                    Err(err) => format!("\u{2716} {}: {err}", e.name),
-                });
-            }
-            lines
-        });
-    }
-
-    /// Measures a running game for `measure::SECONDS` in the background.
-    pub(crate) fn start_measure(&mut self, ctx: &egui::Context, name: String, exe: &str) {
-        use crate::optimizer::measure;
-        let file = std::path::Path::new(exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if measure::presentmon().is_none() {
-            let (pm_name, pm_id) = measure::PRESENTMON;
-            let tool =
-                upgrade::apps::AppUpdate { name: pm_name.into(), id: pm_id.into(), current: String::new(), available: String::new() };
-            self.confirm = Some(Confirm {
-                title: "Install PresentMon to measure games?".into(),
-                body: format!(
-                    "Kestrel measures frame rates with PresentMon, Intel's free, open-source (MIT) frame-time tool used by reviewers. It's a single small program installed through winget ({pm_id}), which checks it against the catalog's hash.\n\nMeasuring starts by itself once it's installed."
-                ),
-                warning: None,
-                ok: "Install",
-                action: Action::InstallApps(vec![tool]),
-            });
-            self.gaming.pending_measure = Some((name, exe.to_string()));
-            return;
-        }
-        if !self.admin {
-            return self.show_error(
-                "Measure",
-                "Measuring needs administrator rights, because Windows protects the event tracing PresentMon uses (Settings > Restart as administrator).",
-            );
-        }
-        if !crate::system::running_processes().contains(&file) {
-            return self.show_error("Measure", format!("Start {name} first and get into gameplay, then click Measure."));
-        }
-        self.gaming.measuring = Some((name.clone(), std::time::Instant::now()));
-        let (path, build) = (exe.to_string(), self.build);
-        let in_game_mode = self.gamemode.config.auto && self.gamemode.config.games.iter().any(|g| g.file_name() == file);
-        self.gaming.measure.start(ctx, move || {
-            // Time to switch back to the game; the switch itself would otherwise show up as the worst frames.
-            std::thread::sleep(std::time::Duration::from_secs(measure::COUNTDOWN));
-            // Sounds, because the countdown can't be seen from inside the game.
-            use windows::Win32::System::Diagnostics::Debug::MessageBeep;
-            use windows::Win32::UI::WindowsAndMessaging::{MB_ICONASTERISK, MB_OK};
-            let _ = unsafe { MessageBeep(MB_OK) };
-            // The advice is gathered right away, while the game is still open, so it matches what was measured.
-            let result = measure::capture(&file)
-                .map(|(s, latency)| (s, crate::optimizer::advice::advise(&path, build, in_game_mode, &s, latency.as_ref())));
-            let _ = unsafe { MessageBeep(MB_ICONASTERISK) };
-            (name, file, result)
-        });
-    }
-
     /// Adds or removes the tray icon to match the setting, handles its clicks, and turns closing the window
     /// into tucking it away (minimized, no taskbar button) while the icon is there.
     fn tray_tick(&mut self, ctx: &egui::Context) {
@@ -851,8 +723,6 @@ impl App {
             // Reverse order: per-plan power settings are restored before the power plan itself switches back.
             Action::RestoreAll => self.start_restore(ctx, Tweak::ALL.into_iter().rev().collect(), true),
             Action::InstallUpdate => self.install_update(ctx),
-            Action::ApplyFixes(fixes) => self.apply_fixes(ctx, fixes, false),
-            Action::UndoFixes(fixes) => self.apply_fixes(ctx, fixes, true),
             Action::UpdateApps(apps) => self.start_app_queue(ctx, apps, false),
             Action::InstallApps(apps) => self.start_app_queue(ctx, apps, true),
             Action::ApplyProfile(items) => self.profile.apply.start(ctx, move || crate::optimizer::profiles::apply(&items)),
@@ -1100,12 +970,6 @@ impl App {
             if self.upgrades.new_installs {
                 self.show_notice("Get apps", lines.join("\n"));
                 self.load_apps(ctx); // the new apps appear under Installed apps
-                                     // PresentMon was installed for a measurement: start it now instead of asking for another click.
-                if let Some((name, exe)) = self.gaming.pending_measure.take() {
-                    if crate::optimizer::measure::presentmon().is_some() {
-                        self.start_measure(ctx, name, &exe);
-                    }
-                }
             } else {
                 self.show_notice("App updates", lines.join("\n"));
                 self.check_app_updates(ctx);
@@ -1154,20 +1018,6 @@ impl App {
                         f.candidates.retain(|c| d.driver.as_ref().is_none_or(|x| upgrade::devices::is_newer(x, &c.date, &c.version)));
                     }
                 }
-            }
-        }
-        if let Some((name, file, result)) = self.gaming.measure.poll() {
-            self.gaming.measuring = None;
-            match result {
-                Ok((stats, advice)) => {
-                    let before = crate::optimizer::measure::history(&file).last().map(|h| h.1);
-                    crate::optimizer::measure::save(&file, &stats);
-                    let text = crate::optimizer::measure::describe(&stats, before.as_ref());
-                    log(&format!("Measure {file}: {text}"));
-                    self.show_notice(&format!("{name}: measured"), format!("{text}. Details and fixes are on its page under Games."));
-                    self.gaming.last = Some(Measured { name, stats, before, advice, applied: Vec::new() });
-                }
-                Err(e) => self.show_error(&format!("{name}: not measured"), e),
             }
         }
         if let Some(entries) = self.startup.load.poll() {

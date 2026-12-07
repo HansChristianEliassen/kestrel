@@ -337,10 +337,6 @@ pub enum Action {
     UpdateApps(Vec<AppUpdate>),
     /// Fresh installs from Apps > Get apps.
     InstallApps(Vec<AppUpdate>),
-    /// The automatic fixes suggested after measuring a game.
-    ApplyFixes(Vec<crate::optimizer::advice::Fix>),
-    /// Reverts the fixes applied from the last measurement.
-    UndoFixes(Vec<crate::optimizer::advice::Fix>),
     /// Drivers: restore point first, then these drivers (Windows Update installs its own; Kestrel the Catalog ones).
     InstallDrivers(Vec<(crate::upgrade::devices::Device, crate::upgrade::devices::Candidate)>),
     /// Drivers: put back the driver a device had before Kestrel changed it (instance id).
@@ -463,14 +459,10 @@ pub type RefreshChange = (String, u32, u32);
 /// Tabs on a game's own page.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum GameTab {
-    Measure,
     #[default]
     Settings,
     More,
 }
-
-/// (game name, exe file name, the measurement with its advice).
-pub type MeasureResult = (String, String, Result<(crate::optimizer::measure::Stats, crate::optimizer::advice::Advice), String>);
 
 /// Gaming > Per-game > Game settings, while open.
 pub struct SettingsDialog {
@@ -480,16 +472,6 @@ pub struct SettingsDialog {
     pub preset: crate::optimizer::game_settings::Preset,
     /// What the chosen preset would change: (setting, from, to).
     pub changes: Vec<crate::optimizer::game_settings::Change>,
-}
-
-pub struct Measured {
-    pub name: String,
-    pub stats: crate::optimizer::measure::Stats,
-    /// The measurement before this one, for the comparison.
-    pub before: Option<crate::optimizer::measure::Stats>,
-    pub advice: crate::optimizer::advice::Advice,
-    /// Fixes applied from this result (kept for Undo); the next measurement shows the difference.
-    pub applied: Vec<crate::optimizer::advice::Fix>,
 }
 
 pub struct GamingState {
@@ -503,16 +485,6 @@ pub struct GamingState {
     pub game_search: String,
     /// Refresh rates just raised and not yet confirmed: (when, changes).
     pub refresh_trial: Option<(std::time::Instant, Vec<RefreshChange>)>,
-    /// A running measurement: (game name, exe file name, result).
-    /// A running measurement: (game name, exe file name, result with advice).
-    pub measure: Job<MeasureResult>,
-    /// Game being measured and when it started (for the countdown).
-    pub measuring: Option<(String, std::time::Instant)>,
-    /// The latest measurement this session, shown on the Measure tab.
-    pub last: Option<Measured>,
-    /// Which of the games in `games` is running (checked every few seconds on a game's page).
-    pub running: Option<usize>,
-    pub running_checked: Option<std::time::Instant>,
     pub settings: Option<SettingsDialog>,
     /// The open game is installed on a hard drive (read when its page opens).
     pub on_hdd: bool,
@@ -522,8 +494,6 @@ pub struct GamingState {
     pub windows_tab: WindowsTab,
     /// Game to open once the game list has loaded (after a restart as administrator from its page).
     pub pending_game: Option<usize>,
-    /// Measure was clicked before PresentMon was installed: (game name, exe), started once the install finishes.
-    pub pending_measure: Option<(String, String)>,
 }
 
 impl Default for GamingState {
@@ -535,19 +505,13 @@ impl Default for GamingState {
             checks_job: Job::default(),
             apply: Job::default(),
             selected_game: None,
-            game_tab: GameTab::Measure,
+            game_tab: GameTab::Settings,
             windows_tab: WindowsTab::Performance,
             pending_game: None,
             games: Vec::new(),
             games_job: Job::default(),
             game_search: String::new(),
             refresh_trial: None,
-            measure: Job::default(),
-            measuring: None,
-            last: None,
-            running: None,
-            running_checked: None,
-            pending_measure: None,
             settings: None,
             on_hdd: false,
         }

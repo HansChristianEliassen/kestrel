@@ -135,9 +135,9 @@ impl App {
 
     fn clean_test_tab(&mut self, ui: &mut Ui) {
         let (desc, label) = match self.clean.active {
-            Some((s, a)) => (format!("On: {s} services and {a} startup apps are off. Measure your game, then end the test."), "End test"),
+            Some((s, a)) => (format!("On: {s} services and {a} startup apps are off. Play your game, then end the test."), "End test"),
             None => (
-                "Turns off other programs that start with Windows for one restart, so you can measure your game without them, then puts them back. Windows' own services, anti-cheat, launchers and hardware software stay on.".to_string(),
+                "Turns off other programs that start with Windows for one restart, so you can play your game without them, then puts them back. Windows' own services, anti-cheat, launchers and hardware software stay on.".to_string(),
                 "Start…",
             ),
         };

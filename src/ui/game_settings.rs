@@ -32,7 +32,7 @@ impl App {
                 match &d.source {
                     None => {
                         ui.label("Kestrel doesn't know this game's settings file yet.");
-                        caption(ui, "Measure the game to see what to lower first.");
+                        caption(ui, "Lower shadows, effects and resolution scale first: they cost the most FPS.");
                     }
                     Some(Source::Guide(game)) => {
                         ui.label(strong("In the game's menu:"));
@@ -79,7 +79,7 @@ impl App {
             gs::apply(&source, preset, &file).map(|done| {
                 (
                     format!("{name}: {} settings", preset.label()),
-                    format!("Changed {} settings. Start the game to play with them, and measure it to see the difference.", done.len()),
+                    format!("Changed {} settings. Start the game to play with them.", done.len()),
                 )
             })
         } else {

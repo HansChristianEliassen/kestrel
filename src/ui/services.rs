@@ -77,7 +77,7 @@ impl App {
             group(ui, |ui| empty_state(ui, "Nothing to turn off", "None of the services on Kestrel's list are on this PC."));
         }
         ui.add_space(S2);
-        caption(ui, "Frees a little memory and background activity. It doesn't add FPS by itself; measure a game to check.");
+        caption(ui, "Frees a little memory and background activity. It doesn't add FPS by itself.");
 
         if let Some(i) = revert {
             let names: Vec<String> = st.list[i].services.iter().map(|(n, _)| n.clone()).collect();

@@ -124,10 +124,7 @@ impl App {
             }
         });
         ui.add_space(S2);
-        caption(
-            ui,
-            "Fewer processes isn't the goal. To see whether a change helped a game, measure the game itself (Games > a game > Measure).",
-        );
+        caption(ui, "Fewer processes isn't the goal. To see whether a change helped, play the game and compare how it feels.");
 
         if again {
             a.job.start(ui.ctx(), || (analysis::take(), analysis::findings()));

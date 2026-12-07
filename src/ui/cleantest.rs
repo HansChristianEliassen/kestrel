@@ -30,7 +30,7 @@ impl App {
         let (_, close) = dialog(ctx, "clean_test", 560.0, |ui| {
             dialog_title(ui, "Clean test");
             if let Some(lines) = &c.started {
-                secondary(ui, "Other software is off. Restart, then measure your game. Kestrel opens by itself after the restart, and End test puts everything back.");
+                secondary(ui, "Other software is off. Restart, then play your game. Kestrel opens by itself after the restart, and End test puts everything back.");
                 ui.add_space(S2);
                 egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                     for l in lines {
@@ -43,7 +43,7 @@ impl App {
                 });
                 return;
             }
-            secondary(ui, "Turns off other programs that start with Windows for one restart, so you can measure your game without them, then puts them back. Windows' own services, anti-cheat, launchers and hardware software stay on.");
+            secondary(ui, "Turns off other programs that start with Windows for one restart, so you can play your game without them, then puts them back. Windows' own services, anti-cheat, launchers and hardware software stay on.");
             ui.add_space(S3);
             if !admin {
                 ui.label("Changing services needs administrator rights.");
@@ -64,7 +64,7 @@ impl App {
                 dialog_buttons(ui, |ui| done = accent_button(ui, true, "Close").clicked());
                 return;
             }
-            ui.label(strong("Measure your game first if you haven't, so there's a result to compare with."));
+            ui.label(strong("Play your game first and note how it runs, so you have something to compare with."));
             ui.add_space(S2);
             egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
                 for (title, items) in [("Services", &p.services), ("Startup apps", &p.startup)] {
@@ -134,7 +134,7 @@ impl App {
         let Some((services, apps)) = self.clean.active else { return };
         let busy = self.clean.run.running();
         let mut end = false;
-        let text = format!("Clean test is on: {services} services and {apps} startup apps are off. Measure your game, then end the test.");
+        let text = format!("Clean test is on: {services} services and {apps} startup apps are off. Play your game, then end the test.");
         info_bar(ui, Status::Caution, &text, |ui| {
             end = accent_button(ui, !busy, "End test").clicked();
         });

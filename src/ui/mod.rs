@@ -9,7 +9,6 @@ mod edge;
 mod game_settings;
 mod gamemode;
 mod games;
-mod measure;
 mod pages;
 mod privacy;
 mod profiles;
@@ -438,25 +437,16 @@ impl App {
         }
     }
 
-    /// Home's "Your games": the most recently measured games first, with their last result, Play and Open.
+    /// Home's "Your games": the first few detected games, with Play and Open.
     fn home_games(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let mut all = false;
         section(ui, "Your games", |ui| {
             all = link(ui, "All games").clicked();
         });
-        let log = std::fs::read_to_string(crate::optimizer::measure::history_file()).unwrap_or_default();
-        let mut games: Vec<(usize, Option<(u64, crate::optimizer::measure::Stats)>)> = self
-            .gaming
-            .games
-            .iter()
-            .enumerate()
-            .map(|(i, g)| {
-                let file = std::path::Path::new(g.exe()).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
-                (i, crate::optimizer::measure::parse_history(&log, &file).pop())
-            })
-            .collect();
-        games.sort_by_key(|(_, last)| std::cmp::Reverse(last.map(|(t, _)| t)));
+        let games: Vec<usize> = (0..self.gaming.games.len()).collect();
+        let listed: Vec<String> = self.gamemode.config.games.iter().map(|g| g.file_name()).collect();
+        let auto = self.gamemode.config.auto;
         let (mut play, mut open) = (None, None);
         group(ui, |ui| {
             if games.is_empty() {
@@ -466,11 +456,13 @@ impl App {
                     empty_state(ui, "No games found", "Add one under Games.");
                 }
             }
-            for (n, (i, last)) in games.iter().take(4).enumerate() {
+            for (n, i) in games.iter().take(4).enumerate() {
                 let game = &self.gaming.games[*i];
-                let desc = match last {
-                    Some((_, s)) => format!("{:.0} FPS average, {:.0} FPS 1% lows", s.avg_fps, s.low_fps),
-                    None => format!("{} · not measured yet", game.source),
+                let file = std::path::Path::new(game.exe()).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+                let desc = if auto && listed.contains(&file) {
+                    format!("{} · Game Mode turns on by itself", game.source)
+                } else {
+                    game.source.to_string()
                 };
                 setting_row(ui, n, RichText::new(&game.name).color(TEXT), &desc, |ui| {
                     if row_button(ui, true, "Open").clicked() {
@@ -1716,7 +1708,7 @@ impl App {
                         if !self.opt.attention.is_empty() {
                             heading(ui, "Only you can fix");
                             ui.label(
-                                RichText::new(format!("{}. Details and buttons: Home > Status, or measure a game under Games.", self.opt.attention.join(", ")))
+                                RichText::new(format!("{}. Details and buttons: Health & tools > Health checks.", self.opt.attention.join(", ")))
                                     .size(CAPTION)
                                     .color(TEXT_2),
                             );
@@ -1758,11 +1750,7 @@ impl App {
                     ui.add_space(S2);
                     secondary(
                         ui,
-                        if restart {
-                            "Some changes need a restart. Afterwards, measure a game under Games to see the difference."
-                        } else {
-                            "Measure a game under Games to see the difference."
-                        },
+                        if restart { "Some changes need a restart before they take effect." } else { "Your PC is ready for games." },
                     );
                     dialog_buttons(ui, |ui| {
                         if accent_button(ui, true, "Close").clicked() {

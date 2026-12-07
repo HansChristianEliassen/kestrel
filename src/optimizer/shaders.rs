@@ -85,7 +85,7 @@ fn ago(at: u64, now: u64) -> String {
 fn detail(list: &[Seen], now: u64) -> String {
     match recent(list, now) {
         Some(s) => format!(
-            "Kestrel found a new graphics driver {} ({} to {}). A new driver starts with an empty shader cache, so each game builds its shaders again: expect longer first loads and some stutter in the first minutes of play. That's normal and goes away as you play. If a game has a shader step in its menu or on first start, let it finish. Measure a game after one session on the new driver for a fair result.",
+            "Kestrel found a new graphics driver {} ({} to {}). A new driver starts with an empty shader cache, so each game builds its shaders again: expect longer first loads and some stutter in the first minutes of play. That's normal and goes away as you play. If a game has a shader step in its menu or on first start, let it finish.",
             ago(s.since, now),
             s.previous,
             s.version
@@ -99,23 +99,6 @@ fn detail(list: &[Seen], now: u64) -> String {
 
 pub fn check() -> Check {
     Check { title: "Shader cache", detail: detail(&seen(), now()), attention: false, link: None, refresh_fix: Vec::new() }
-}
-
-/// Measure advice when this is the game's first measurement since a recent driver change and it stuttered.
-/// `last_measured`: when the game was measured before (unix time).
-pub fn measure_note(last_measured: Option<u64>, stuttered: bool) -> Option<(String, String)> {
-    let list = seen();
-    let change = recent(&list, now())?;
-    if !stuttered || last_measured.is_some_and(|t| t >= change.since) {
-        return None;
-    }
-    Some((
-        "Shaders are being built again after the driver update".into(),
-        format!(
-            "Kestrel found a new graphics driver {}, and this is the game's first measurement since. Part of this stutter is likely the game compiling shaders for the new driver, which stops once it has played for a while. Play for 10 to 15 minutes and measure again before changing anything.",
-            ago(change.since, now())
-        ),
-    ))
 }
 
 #[cfg(test)]

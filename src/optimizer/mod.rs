@@ -1,4 +1,3 @@
-pub mod advice;
 pub mod analysis;
 pub mod display;
 pub mod drive_health;
@@ -8,9 +7,7 @@ pub mod gaming;
 pub mod hardware;
 pub mod health;
 pub mod input;
-pub mod latency;
 pub mod launch;
-pub mod measure;
 pub mod network;
 pub mod nvidia;
 pub mod profiles;

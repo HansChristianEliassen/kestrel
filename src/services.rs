@@ -170,7 +170,7 @@ const DEFS: &[Def] = &[
     def(
         &["SysMain"],
         "SysMain (preloads apps)",
-        "Apps may start a little slower, mainly from hard drives. Some players see fewer hitches: measure a game before and after.",
+        "Apps may start a little slower, mainly from hard drives. Some players see fewer hitches.",
         Optional,
         Disabled,
     ),

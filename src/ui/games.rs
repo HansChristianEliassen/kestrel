@@ -18,7 +18,6 @@ impl App {
         let (name, exe) = (game.name.clone(), game.exe().to_string());
         self.gaming.selected_game = Some(i);
         self.gaming.game_tab = GameTab::Settings;
-        self.gaming.running_checked = None;
         self.open_game_settings(name, exe);
     }
 
@@ -63,19 +62,13 @@ impl App {
             self.open_game_settings(name.clone(), exe.clone());
         }
         ui.add_space(S3);
-        pivot(
-            ui,
-            &mut self.gaming.game_tab,
-            &[(GameTab::Settings, "Game settings"), (GameTab::More, "Game Mode"), (GameTab::Measure, "Measure FPS")],
-        );
+        pivot(ui, &mut self.gaming.game_tab, &[(GameTab::Settings, "Game settings"), (GameTab::More, "Game Mode")]);
         match self.gaming.game_tab {
-            GameTab::Measure => self.measure_tab(ui),
             GameTab::Settings => self.game_settings_section(ui),
             GameTab::More => self.game_more_tab(ui, i, &exe),
         }
         if play {
             self.play(ui.ctx(), &exe);
-            self.gaming.running_checked = None;
         }
     }
 

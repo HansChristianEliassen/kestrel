@@ -1,5 +1,5 @@
 //! Clean test: a temporary, reviewed version of Microsoft's "clean boot". Other programs' services that start with
-//! Windows and the startup apps are turned off for a restart, so the user can measure a game without them, then
+//! Windows and the startup apps are turned off for a restart, so the user can play a game without them, then
 //! everything is put back. Windows' own services and drivers are never touched, and neither is anything games
 //! need (anti-cheat, launchers) or hardware software (graphics, audio, network, input) or security software.
 //! The originals are kept in their own record file, so ending the test never undoes the user's own earlier choices.
