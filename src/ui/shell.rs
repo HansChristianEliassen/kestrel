@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use eframe::egui::{self, vec2, Align, Align2, CornerRadius, Layout, Rect, RichText, Sense, Stroke, Ui};
 
 use super::components::*;
-use crate::app::state::{Area, Entry, Page, SettingsTab};
+use crate::app::state::{AppsTab, Area, CleanupTab, DriversTab, Entry, Page, SettingsTab, ToolsTab};
 use crate::app::App;
 
 pub(crate) const RAIL_W: f32 = 72.0;
@@ -60,7 +60,7 @@ fn rail_item(
 }
 
 /// One page in the list column.
-fn entry_item(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
+fn entry_item(ui: &mut Ui, label: &str, selected: bool, badge: Option<&str>) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), CONTROL_H), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label));
     let painter = ui.painter();
@@ -69,6 +69,12 @@ fn entry_item(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
     }
     let color = if selected || resp.hovered() { TEXT } else { TEXT_2 };
     painter.text(rect.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, label, egui::FontId::proportional(BODY), color);
+    // What is waiting here, matching the amber dot on the rail: a dot and a short count, right-aligned.
+    if let Some(b) = badge {
+        let end =
+            painter.text(rect.right_center() - vec2(10.0, 0.0), Align2::RIGHT_CENTER, b, egui::FontId::proportional(CAPTION), CAUTION);
+        painter.circle_filled(egui::pos2(end.left() - 8.0, rect.center().y), 3.5, CAUTION);
+    }
     if resp.has_focus() {
         painter.rect_stroke(rect.shrink(1.0_f32), CornerRadius::same(R_CONTROL), Stroke::new(2.0_f32, TEXT), egui::StrokeKind::Inside);
     }
@@ -76,17 +82,26 @@ fn entry_item(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
 }
 
 impl App {
-    /// Whether an area has something worth a look: shown as an amber dot on its rail icon.
-    fn attention(&self, area: Area) -> bool {
-        match area {
-            Area::Clean => self.cleaner.items.iter().map(|i| i.found.bytes).sum::<u64>() >= 500 << 20,
-            Area::Apps => {
-                self.upgrades.apps.as_ref().is_some_and(|a| !a.is_empty())
-                    || self.upgrades.devices.as_ref().is_some_and(|d| d.iter().any(|f| !f.candidates.is_empty()))
+    /// What's waiting on an entry, as a short count: the list column shows it, and the rail dots its area.
+    fn badge(&self, e: Entry) -> Option<String> {
+        let some = |n: usize| (n > 0).then(|| n.to_string());
+        match e {
+            Entry::Cleanup(CleanupTab::Junk) => {
+                let bytes: u64 = self.cleaner.items.iter().map(|i| i.found.bytes).sum();
+                (bytes >= 500 << 20).then(|| fmt_bytes(bytes))
             }
-            Area::Health => self.gaming.checks.iter().any(|c| c.attention),
-            _ => false,
+            Entry::Apps(AppsTab::Updates) => some(self.upgrades.apps.as_ref().map_or(0, Vec::len)),
+            Entry::Drivers(DriversTab::Devices) => {
+                some(self.upgrades.devices.as_ref().map_or(0, |d| d.iter().filter(|f| !f.candidates.is_empty()).count()))
+            }
+            Entry::Tools(ToolsTab::Health) => some(self.gaming.checks.iter().filter(|c| c.attention).count()),
+            _ => None,
         }
+    }
+
+    /// Whether an area has something worth a look: an amber dot on its rail icon, always matching an entry's badge.
+    fn attention(&self, area: Area) -> bool {
+        area.entries().iter().flat_map(|(_, list)| list.iter()).any(|(_, e)| self.badge(*e).is_some())
     }
 
     /// The tab an entry stands for is the one open on its page (whichever page is showing).
@@ -195,7 +210,7 @@ impl App {
                                 ui.add_space(S1);
                             }
                             for (label, e) in list.iter() {
-                                if entry_item(ui, label, self.entry_selected(*e)).clicked() {
+                                if entry_item(ui, label, self.entry_selected(*e), self.badge(*e).as_deref()).clicked() {
                                     open = Some(*e);
                                 }
                             }

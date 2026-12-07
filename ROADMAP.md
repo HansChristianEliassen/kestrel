@@ -29,6 +29,9 @@ Done so far:
 - 0.35 "Input test": mouse polling rate (Raw Input) and controller report rate (XInput), each with how steady it is. Not yet: PlayStation and Switch controllers without Steam Input (they aren't XInput devices).
 - 0.34 "Know your screen and shaders": HDR and colour, shader cache after driver changes (also in Measure and Driver Optimizer), Xbox mode. Not yet: limited RGB range (Windows doesn't report it; NVIDIA's NvAPI colour control could), and whether a game already has a shader cache (NVIDIA's cache files aren't named per game).
 
+## Requested (7 December 2026)
+- **Known games list:** a built-in list of common games and their .exe files (name, exe, launcher), so Kestrel picks the right exe instead of guessing from the install folder (`games.rs` `find_exes`), and also finds games outside the launchers it reads today, such as Game Pass and standalone installs. Read-only, no network: the list ships in the exe. Ask first whether to match running processes too (for automatic Game Mode without adding games by hand).
+
 ## Next releases (research, 29 November 2026)
 What's still missing after 0.33, from the November 2026 tools and what changed in Windows and the GPU drivers this year. Same rules as always: opt-in, reversible, Windows' or the driver's own APIs, nothing that can break games or anti-cheat.
 
