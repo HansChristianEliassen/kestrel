@@ -63,6 +63,7 @@ pub fn run() -> Vec<Check> {
         gpu_scheduling(),
         graphics_features(),
         memory_integrity(),
+        secure_boot_and_tpm(),
         restart_pending(),
         super::display::check(),
         super::shaders::check(),
@@ -722,6 +723,44 @@ fn memory_integrity() -> Check {
     check("Memory integrity (Core isolation)", detail.into(), false, Some(("Windows Security", "windowsdefender://coreisolation")))
 }
 
+/// Games whose makers require TPM 2.0 and Secure Boot on PC (EA's and Activision's support pages, December 2026).
+/// Riot Vanguard and FACEIT require both too; they're found by their services (`profiles::hardware`).
+const NEEDS_SECURE_BOOT: &[(&str, &str)] = &[("bf6.exe", "Battlefield 6"), ("cod.exe", "Call of Duty")];
+
+/// The TPM's major version (2 for TPM 2.0), or None when Windows sees no TPM.
+fn tpm_version() -> Option<u32> {
+    use windows::Win32::System::TpmBaseServices::{Tbsi_GetDeviceInfo, TBS_SUCCESS, TPM_DEVICE_INFO};
+    let mut info = TPM_DEVICE_INFO::default();
+    let size = std::mem::size_of::<TPM_DEVICE_INFO>() as u32;
+    (unsafe { Tbsi_GetDeviceInfo(size, &mut info as *mut _ as *mut c_void) } == TBS_SUCCESS).then_some(info.tpmVersion)
+}
+
+fn secure_boot_and_tpm() -> Check {
+    let secure_boot = hklm_dword(r"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled") == Some(1);
+    let installed = games::installed_known();
+    let mut needs: Vec<&str> = NEEDS_SECURE_BOOT.iter().filter(|(exe, _)| installed.contains(exe)).map(|(_, name)| *name).collect();
+    needs.extend(super::profiles::hardware().anticheat.into_iter().filter(|a| needs.iter().all(|n| n != a)).collect::<Vec<_>>());
+    let (detail, attention) = secure_boot_text(secure_boot, tpm_version() == Some(2), &needs);
+    check("Secure Boot and TPM 2.0", detail, attention, Some(("Recovery settings", "ms-settings:recovery")))
+}
+
+/// What to say, and whether it needs attention: only when something is off and a game here needs it.
+fn secure_boot_text(secure_boot: bool, tpm2: bool, needs: &[&str]) -> (String, bool) {
+    let off: Vec<&str> = [(!secure_boot, "Secure Boot"), (!tpm2, "TPM 2.0")].into_iter().filter(|(o, _)| *o).map(|(_, n)| n).collect();
+    let who = if needs.is_empty() { "Battlefield 6, Call of Duty, Riot Vanguard and FACEIT".to_string() } else { needs.join(", ") };
+    if off.is_empty() {
+        return (format!("Both on. Needed by {who}."), false);
+    }
+    let detail = format!(
+        "{} {}. Without both, {who} won't start or won't let you play ranked{}. Turn {} on in your PC's BIOS (UEFI): Recovery settings > Advanced startup > Restart now, then Troubleshoot > Advanced options > UEFI Firmware Settings. Secure Boot also needs Windows installed in UEFI mode (a GPT drive).",
+        off.join(" and "),
+        if off.len() == 1 { "is off" } else { "are off" },
+        if needs.is_empty() { ", if you install them" } else { "" },
+        if off.len() == 1 { "it" } else { "them" },
+    );
+    (detail, !needs.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -744,7 +783,7 @@ mod tests {
         assert!(!super::is_hdd('Z', &d));
     }
 
-    use super::{parse_driver_date, parse_memory, xbox_mode_build, xbox_mode_text};
+    use super::{parse_driver_date, parse_memory, secure_boot_and_tpm, secure_boot_text, tpm_version, xbox_mode_build, xbox_mode_text};
 
     #[test]
     #[ignore = "reads this PC's settings"]
@@ -752,6 +791,21 @@ mod tests {
         for c in super::xbox_mode().into_iter().chain([crate::optimizer::shaders::check()]) {
             eprintln!("{}: {} (attention {})", c.title, c.detail, c.attention);
         }
+    }
+
+    #[test]
+    fn secure_boot_advice() {
+        assert!(!secure_boot_text(true, true, &["Call of Duty"]).1);
+        let (detail, attention) = secure_boot_text(false, true, &["Call of Duty", "FACEIT"]);
+        assert!(attention && detail.starts_with("Secure Boot is off. Without both, Call of Duty, FACEIT won't start"));
+        let (detail, attention) = secure_boot_text(false, false, &[]);
+        assert!(!attention && detail.starts_with("Secure Boot and TPM 2.0 are off.") && detail.contains("if you install them"));
+    }
+
+    #[test]
+    #[ignore]
+    fn live_secure_boot() {
+        println!("tpm={:?} | {}", tpm_version(), secure_boot_and_tpm().detail);
     }
 
     #[test]

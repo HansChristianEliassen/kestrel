@@ -156,6 +156,13 @@ impl App {
         let actions = profile.actions(&gm.config);
         let close = gm.config.close.clone();
         let trigger = game.clone().unwrap_or_else(|| "turned on by hand".into());
+        if game.is_some() && crate::optimizer::hardware::on_battery() {
+            self.show_notice(
+                "You're on battery",
+                "Laptops slow the graphics card and processor down on battery, so games run much slower. Plug in for full speed.",
+            );
+        }
+        let gm = &mut self.gamemode;
         // Turned on automatically, the game is already running; `play` clears this until the game has started.
         gm.on = Some(GameModeOn { profile, seen: game.is_some(), game, started: std::time::Instant::now() });
         gm.job.start(ctx, move || {
@@ -218,7 +225,12 @@ impl App {
             }
             return;
         }
-        let game = gm.config.running_game(&running).map(|g| (g.profile, g.file_name()));
+        // A game on the built-in list counts too, unless the user removed it from their Game Mode list.
+        let game = gm.config.running_game(&running).map(|g| (g.profile, g.file_name())).or_else(|| {
+            crate::optimizer::known_games::running(&running)
+                .filter(|f| !gm.config.ignored.contains(f))
+                .map(|f| (crate::gamemode::Profile::Performance, f))
+        });
         match (game, gm.on.is_some()) {
             (Some((profile, name)), false) if gm.config.auto && !gm.suppressed => self.game_mode_on(ctx, profile, Some(name)),
             (None, _) => gm.suppressed = false,

@@ -7,6 +7,7 @@ pub mod gaming;
 pub mod hardware;
 pub mod health;
 pub mod input;
+pub mod known_games;
 pub mod launch;
 pub mod network;
 pub mod nvidia;

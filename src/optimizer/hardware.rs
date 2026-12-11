@@ -37,6 +37,11 @@ pub fn has_battery() -> bool {
     power_status().is_some_and(|p| p.BatteryFlag != 128 && p.BatteryFlag != 255)
 }
 
+/// A laptop running on its battery right now (unplugged).
+pub fn on_battery() -> bool {
+    has_battery() && power_status().is_some_and(|p| p.ACLineStatus == 0)
+}
+
 fn power_status() -> Option<SYSTEM_POWER_STATUS> {
     let mut p = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut p) }.ok().map(|_| p)

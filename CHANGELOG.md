@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.44.0: Ready to play
+**Kestrel knows your games.** It now ships with a list of 84 common games and the program each one runs as, so it no longer has to guess.
+- **The right exe:** when a game folder holds several programs, Kestrel picks the game itself instead of a helper or a launcher.
+- **More games found:** Game Pass and other games installed by the Xbox app (on any drive, also in a custom folder), and games on the list that you installed without a launcher.
+- **Game Mode turns on for them by itself:** with automatic Game Mode on, any game on the list starts Game Mode, even if you never added it. A game you removed from your Game Mode list stays out. Like before, Kestrel only reads Windows' list of running programs and never touches the game.
+
+**Secure Boot and TPM 2.0 check (Health & tools).** Battlefield 6, Call of Duty, Valorant and League of Legends (Riot Vanguard) and FACEIT need both to start or to play ranked, and when one is off the game only shows an error code. The new check names the games you have that need them, says which one is off, and shows how to reach your PC's BIOS to turn it on. It only reads; Kestrel can't change BIOS settings. The list comes from EA's, Activision's, Riot's and FACEIT's own support pages.
+
+**On battery?** When Play or automatic Game Mode starts a game on a laptop that isn't plugged in, a notice says so. Laptops slow down a lot on battery, and it's the most common reason a game suddenly runs badly.
+
 ## 0.43.0: A new layout, Play that works, and Competitive settings
 **A new layout.** The long sidebar is now a rail of round icons with a list of pages next to it, the way chat apps show servers and channels.
 - **The rail:** Home (the Kestrel bird), Games, Optimize, Clean up, Apps & drivers, and Health & tools. An amber dot means something there is worth a look.

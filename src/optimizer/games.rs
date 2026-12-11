@@ -1,5 +1,5 @@
-//! Finds installed games (Steam, Epic, GOG, Battle.net, EA, Riot, Ubisoft, Rockstar)
-//! plus programs that already have per-game settings.
+//! Finds installed games (Steam, Epic, GOG, Xbox app, Battle.net, EA, Riot, Ubisoft, Rockstar, and standalone
+//! installs of games on the built-in list) plus programs that already have per-game settings.
 //! Read-only: it only reads launcher manifests, the registry and folder listings.
 
 use std::collections::BTreeMap;
@@ -11,6 +11,7 @@ use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use winreg::RegKey;
 
 use super::gaming::{configured, GameSetting};
+use super::known_games::{by_name, is_known};
 use crate::cleaner::scanner::REPARSE_POINT;
 use crate::system::env_path;
 use crate::utils::{backup, json_str};
@@ -87,11 +88,12 @@ const NOT_GAME: &[&str] = &[
     "oalinst",
 ];
 
-fn alnum(s: &str) -> String {
+pub(crate) fn alnum(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase()
 }
 
-/// Likely game executables under `dir`, best first: "*-Shipping.exe", then names like the game, then size.
+/// Likely game executables under `dir`, best first: a known game's exe, then "*-Shipping.exe", then names like
+/// the game, then size.
 fn find_exes(dir: &Path, hint: &str) -> Vec<String> {
     let hint = alnum(hint);
     let mut found: Vec<(u8, u64, PathBuf)> = Vec::new();
@@ -115,8 +117,9 @@ fn find_exes(dir: &Path, hint: &str) -> Vec<String> {
                 }
             } else if name.ends_with(".exe") && !NOT_GAME.iter().any(|n| name.contains(n)) {
                 let stem = alnum(name.trim_end_matches(".exe"));
-                let score =
-                    2 * u8::from(name.contains("shipping")) + u8::from(!hint.is_empty() && (stem.contains(&hint) || hint.contains(&stem)));
+                let score = 4 * u8::from(is_known(&name))
+                    + 2 * u8::from(name.contains("shipping"))
+                    + u8::from(!hint.is_empty() && (stem.contains(&hint) || hint.contains(&stem)));
                 found.push((score, meta.len(), e.path()));
             }
         }
@@ -228,19 +231,64 @@ fn launcher_games(out: &mut Vec<Game>, locate: Locate) {
             let Ok(k) = root.open_subkey(&sub) else { continue };
             let get = |v: &str| k.get_value::<String, _>(v).unwrap_or_default();
             let (name, publisher, dir) = (get("DisplayName"), get("Publisher"), get("InstallLocation"));
-            let Some(&(_, source)) = PUBLISHERS.iter().find(|(p, _)| publisher.contains(p)) else { continue };
+            // Other publishers count only for a game on the built-in list (a standalone install).
+            let source = match PUBLISHERS.iter().find(|(p, _)| publisher.contains(p)) {
+                Some(&(_, s)) => s,
+                None if by_name(&name).is_some() => "Installed",
+                None => continue,
+            };
             if dir.is_empty() || LAUNCHERS.iter().any(|l| name.to_lowercase().starts_with(l)) {
                 continue;
             }
             // DisplayIcon usually points at the game's own exe ("E:\Game\game.exe,0").
             let icon = get("DisplayIcon");
             let icon = icon.split(',').next().unwrap_or_default().trim_matches('"').to_string();
-            let exes = if icon.to_ascii_lowercase().ends_with(".exe") && Path::new(&icon).is_file() {
+            let mut exes = if icon.to_ascii_lowercase().ends_with(".exe") && Path::new(&icon).is_file() {
                 vec![icon]
             } else {
                 locate(Path::new(&dir), &name)
             };
+            if source == "Installed" {
+                // The icon can be a launcher's (Steam registers its games here too): keep only known game exes.
+                exes.retain(|e| is_known_path(e));
+                if exes.is_empty() {
+                    exes = locate(Path::new(&dir), &name);
+                    exes.retain(|e| is_known_path(e));
+                }
+            }
             push(out, name, source, exes);
+        }
+    }
+}
+
+fn is_known_path(exe: &str) -> bool {
+    Path::new(exe).file_name().is_some_and(|f| is_known(&f.to_string_lossy().to_lowercase()))
+}
+
+/// The Xbox app's game folder on a drive: the path in the drive's `.GamingRoot` file ("RGBX", 4 more bytes, then a
+/// NUL-ended UTF-16 path from the drive root), else the default `XboxGames`.
+fn xbox_root(drive: char, gaming_root: Option<Vec<u8>>) -> PathBuf {
+    let root = PathBuf::from(format!("{drive}:\\"));
+    let rel = gaming_root.filter(|b| b.starts_with(b"RGBX") && b.len() > 8).map(|b| {
+        let units: Vec<u16> = b[8..].as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).take_while(|&u| u != 0).collect();
+        String::from_utf16_lossy(&units)
+    });
+    root.join(rel.as_deref().unwrap_or("XboxGames").trim_start_matches(['\\', '/']))
+}
+
+/// Game Pass and Microsoft Store games installed by the Xbox app: `<root>\<game>\Content` on each fixed drive.
+fn xbox(out: &mut Vec<Game>, locate: Locate) {
+    for (drive, ..) in super::health::drives() {
+        let root = xbox_root(drive, fs::read(format!("{drive}:\\.GamingRoot")).ok());
+        let Ok(rd) = fs::read_dir(&root) else { continue };
+        for e in rd.flatten() {
+            let content = e.path().join("Content");
+            let name = e.file_name().to_string_lossy().into_owned();
+            // The Xbox app installs some launchers here too (Minecraft Launcher): they aren't games.
+            if content.is_dir() && !name.to_lowercase().contains("launcher") {
+                let exes = locate(&content, &name);
+                push(out, name, "Xbox", exes);
+            }
         }
     }
 }
@@ -259,6 +307,7 @@ fn from_launchers(locate: Locate) -> Vec<Game> {
     steam(&mut games, locate);
     epic(&mut games, locate);
     gog(&mut games, locate);
+    xbox(&mut games, locate);
     launcher_games(&mut games, locate);
     games
 }
@@ -271,7 +320,12 @@ pub fn install_drives() -> Vec<char> {
         .collect()
 }
 
-/// Installed games from Steam, Epic and GOG, then other programs that already have per-game settings.
+/// Exe names of known games installed through a launcher, from manifests only (no folder walks).
+pub fn installed_known() -> Vec<&'static str> {
+    from_launchers(|dir, _| vec![dir.to_string_lossy().into_owned()]).iter().filter_map(|g| by_name(&g.name)).flatten().copied().collect()
+}
+
+/// Installed games from the launchers, the Xbox app and standalone installs, then other programs that already have per-game settings.
 pub fn find_all() -> Vec<Game> {
     let mut games = from_launchers(find_exes);
     games.sort_by_key(|g| g.name.to_lowercase());
@@ -331,6 +385,18 @@ mod tests {
         let exes = find_exes(&dir, "Game");
         assert_eq!(exes.len(), 2);
         assert!(exes[0].ends_with("Game-Win64-Shipping.exe"));
+        // A known game's exe beats every guess, even a smaller one.
+        fs::write(dir.join("cs2.exe"), b"").unwrap();
+        assert!(find_exes(&dir, "Game")[0].ends_with("cs2.exe"));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_gaming_root() {
+        let mut file = b"RGBX\x01\x00\x00\x00".to_vec();
+        file.extend("\\Games\\Xbox\0junk".encode_utf16().flat_map(u16::to_le_bytes));
+        assert_eq!(xbox_root('E', Some(file)), PathBuf::from(r"E:\Games\Xbox"));
+        assert_eq!(xbox_root('D', None), PathBuf::from(r"D:\XboxGames"));
+        assert_eq!(xbox_root('D', Some(b"bad".to_vec())), PathBuf::from(r"D:\XboxGames"));
     }
 }
