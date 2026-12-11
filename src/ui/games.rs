@@ -61,6 +61,19 @@ impl App {
         if exe_changed || self.gaming.settings.as_ref().is_none_or(|d| d.exe != exe) {
             self.open_game_settings(name.clone(), exe.clone());
         }
+        // The health check only flags Secure Boot and TPM when one is off and an installed game needs them.
+        let mut fix = false;
+        if crate::optimizer::health::needs_secure_boot(&file(&exe).to_lowercase()) {
+            let off = self.gaming.checks.iter().find(|c| c.title == crate::optimizer::health::SECURE_BOOT_TITLE && c.attention);
+            if let Some(off) = off.and_then(|c| c.detail.split(". ").next()) {
+                ui.add_space(S3);
+                let text = format!("{off}. Without Secure Boot and TPM 2.0, {name} won't start or won't let you play ranked.");
+                info_bar(ui, Status::Caution, &text, |ui| fix = button(ui, true, "How to turn it on").clicked());
+            }
+        }
+        if fix {
+            self.open_entry(crate::app::state::Entry::Tools(crate::app::state::ToolsTab::Health), ui.ctx());
+        }
         ui.add_space(S3);
         pivot(ui, &mut self.gaming.game_tab, &[(GameTab::Settings, "Game settings"), (GameTab::More, "Game Mode")]);
         match self.gaming.game_tab {

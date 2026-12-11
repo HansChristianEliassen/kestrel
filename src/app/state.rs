@@ -29,7 +29,8 @@ pub enum Page {
 }
 
 impl Page {
-    /// Sidebar order, in its groups (see `group`); Settings sits at the bottom.
+    /// Every page, for the screenshot mode (debug builds only) and tests.
+    #[cfg(any(debug_assertions, test))]
     pub const ALL: [Page; 11] = [
         Page::Dashboard,
         Page::Games,

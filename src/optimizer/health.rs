@@ -726,6 +726,14 @@ fn memory_integrity() -> Check {
 /// Games whose makers require TPM 2.0 and Secure Boot on PC (EA's and Activision's support pages, December 2026).
 /// Riot Vanguard and FACEIT require both too; they're found by their services (`profiles::hardware`).
 const NEEDS_SECURE_BOOT: &[(&str, &str)] = &[("bf6.exe", "Battlefield 6"), ("cod.exe", "Call of Duty")];
+/// Riot Vanguard's games (Riot's VAN 9001 and VAN 9003 pages); for the game page, where the game is known.
+const VANGUARD_GAMES: &[&str] = &["valorant-win64-shipping.exe", "league of legends.exe"];
+pub const SECURE_BOOT_TITLE: &str = "Secure Boot and TPM 2.0";
+
+/// Whether this game (lower-case exe file name) needs Secure Boot and TPM 2.0.
+pub fn needs_secure_boot(file: &str) -> bool {
+    NEEDS_SECURE_BOOT.iter().any(|(exe, _)| *exe == file) || VANGUARD_GAMES.contains(&file)
+}
 
 /// The TPM's major version (2 for TPM 2.0), or None when Windows sees no TPM.
 fn tpm_version() -> Option<u32> {
@@ -741,7 +749,7 @@ fn secure_boot_and_tpm() -> Check {
     let mut needs: Vec<&str> = NEEDS_SECURE_BOOT.iter().filter(|(exe, _)| installed.contains(exe)).map(|(_, name)| *name).collect();
     needs.extend(super::profiles::hardware().anticheat.into_iter().filter(|a| needs.iter().all(|n| n != a)).collect::<Vec<_>>());
     let (detail, attention) = secure_boot_text(secure_boot, tpm_version() == Some(2), &needs);
-    check("Secure Boot and TPM 2.0", detail, attention, Some(("Recovery settings", "ms-settings:recovery")))
+    check(SECURE_BOOT_TITLE, detail, attention, Some(("Recovery settings", "ms-settings:recovery")))
 }
 
 /// What to say, and whether it needs attention: only when something is off and a game here needs it.
@@ -783,7 +791,10 @@ mod tests {
         assert!(!super::is_hdd('Z', &d));
     }
 
-    use super::{parse_driver_date, parse_memory, secure_boot_and_tpm, secure_boot_text, tpm_version, xbox_mode_build, xbox_mode_text};
+    use super::{
+        needs_secure_boot, parse_driver_date, parse_memory, secure_boot_and_tpm, secure_boot_text, tpm_version, xbox_mode_build,
+        xbox_mode_text,
+    };
 
     #[test]
     #[ignore = "reads this PC's settings"]
@@ -800,6 +811,7 @@ mod tests {
         assert!(attention && detail.starts_with("Secure Boot is off. Without both, Call of Duty, FACEIT won't start"));
         let (detail, attention) = secure_boot_text(false, false, &[]);
         assert!(!attention && detail.starts_with("Secure Boot and TPM 2.0 are off.") && detail.contains("if you install them"));
+        assert!(needs_secure_boot("cod.exe") && needs_secure_boot("valorant-win64-shipping.exe") && !needs_secure_boot("cs2.exe"));
     }
 
     #[test]

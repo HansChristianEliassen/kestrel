@@ -181,6 +181,8 @@ pub struct Config {
     /// Lower-case executable names of apps to close.
     pub close: Vec<String>,
     pub games: Vec<GameEntry>,
+    /// Settings > Personalization > Clean up reminder: junk size in MB that shows the amber dot; 0 is off.
+    pub junk_mb: u64,
     /// Lower-case exe names the user removed from the games list: Scan for games never adds them back.
     pub ignored: Vec<String>,
 }
@@ -195,6 +197,7 @@ impl Default for Config {
             close: Vec::new(),
             games: Vec::new(),
             ignored: Vec::new(),
+            junk_mb: 500,
         }
     }
 }
@@ -207,6 +210,7 @@ impl Config {
             match f[..] {
                 ["auto", v] => c.auto = v == "1",
                 ["tray", v] => c.tray = v == "1",
+                ["junk", v] => c.junk_mb = v.parse().unwrap_or(500),
                 ["profile", p] => c.manual_profile = Profile::from_key(p).unwrap_or(Profile::Balanced),
                 ["custom", list] => c.custom = list.split(',').filter_map(Action::from_key).collect(),
                 ["close", exe] if !exe.is_empty() => c.close.push(exe.to_lowercase()),
@@ -222,9 +226,10 @@ impl Config {
 
     pub(crate) fn to_text(&self) -> String {
         let mut s = format!(
-            "auto\t{}\ntray\t{}\nprofile\t{}\ncustom\t{}\n",
+            "auto\t{}\ntray\t{}\njunk\t{}\nprofile\t{}\ncustom\t{}\n",
             u8::from(self.auto),
             u8::from(self.tray),
+            self.junk_mb,
             self.manual_profile.key(),
             self.custom.iter().map(|a| a.key()).collect::<Vec<_>>().join(",")
         );
@@ -247,6 +252,11 @@ impl Config {
     pub fn save(&self) -> Result<(), String> {
         crate::utils::write_atomic(&data_dir().join("gamemode.txt"), self.to_text().as_bytes())
             .map_err(|e| format!("Couldn't save Game Mode settings: {e}"))
+    }
+
+    /// Whether this much junk is worth the amber dot on Clean up (and a step on Home).
+    pub fn junk_alert(&self, bytes: u64) -> bool {
+        self.junk_mb > 0 && bytes >= self.junk_mb << 20
     }
 
     /// The configured game whose executable is running, if any (first match wins).
@@ -412,10 +422,14 @@ mod tests {
             close: vec!["discord.exe".into()],
             games: vec![GameEntry { exe: r"E:\Call of Duty\_retail_\cod.exe".into(), profile: Profile::Custom }],
             ignored: vec!["launcher.exe".into()],
+            junk_mb: 0,
         };
         assert_eq!(Config::parse(&c.to_text()), c);
         assert_eq!(Config::parse(""), Config::default());
         assert_eq!(c.games[0].file_name(), "cod.exe");
+        // Off never alerts; the default alerts from 500 MB.
+        assert!(!c.junk_alert(u64::MAX));
+        assert!(Config::default().junk_alert(500 << 20) && !Config::default().junk_alert((500 << 20) - 1));
     }
 
     #[test]

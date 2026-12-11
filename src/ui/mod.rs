@@ -283,8 +283,10 @@ impl App {
                     (Status::Neutral, "Clean up", "Looking for junk files…".into(), "View", Go::Clean)
                 }
                 (true, _) => (Status::Neutral, "Clean up", "Temporary files and leftovers: not scanned yet".into(), "Scan", Go::Clean),
-                (false, b) if b >= 500 << 20 => (Status::Caution, "Clean up", format!("{} to clean up", fmt_bytes(b)), "Review", Go::Clean),
-                (false, b) => (Status::Ok, "Clean up", format!("Only {} of junk", fmt_bytes(b)), "Review", Go::Clean),
+                (false, b) if self.gamemode.config.junk_alert(b) => {
+                    (Status::Caution, "Clean up", format!("{} to clean up", fmt_bytes(b)), "Review", Go::Clean)
+                }
+                (false, b) => (Status::Ok, "Clean up", format!("{} of junk", fmt_bytes(b)), "Review", Go::Clean),
             },
             match self.upgrades.apps.as_ref().map(Vec::len) {
                 None if self.upgrades.apps_job.running() => (Status::Neutral, "App updates", "Checking…".into(), "View", Go::Apps),
@@ -1327,7 +1329,7 @@ impl App {
     pub(crate) fn settings_page(&mut self, ui: &mut Ui) {
         use crate::app::state::SettingsTab as T;
         let desc = match self.settings_tab {
-            T::Personal => "How Kestrel starts and closes.",
+            T::Personal => "How Kestrel starts, closes and reminds you.",
             T::Setup => "Take your Kestrel setup to a new PC or a fresh Windows.",
             T::Permissions => "What Kestrel may change, and how it stays up to date.",
             T::Recovery => "Put everything back, and see what Kestrel did.",
@@ -1400,6 +1402,11 @@ impl App {
         });
         ui.add_space(S2);
         caption(ui, "All three are off by default. Kestrel uses no CPU while it waits in the tray.");
+        section(ui, "Clean up reminder", |_| {});
+        let sizes = [(250, "250 MB"), (500, "500 MB"), (1024, "1 GB"), (5120, "5 GB"), (0, "Off")];
+        save |= segmented(ui, &mut self.gamemode.config.junk_mb, &sizes);
+        ui.add_space(S2);
+        caption(ui, "Once junk files pass this size, Clean up gets an amber dot and Home suggests cleaning up. Off turns both off.");
         if shortcut_changed {
             let on = self.startup.desktop_shortcut;
             if let Err(e) = crate::startup::shortcut::set(on) {

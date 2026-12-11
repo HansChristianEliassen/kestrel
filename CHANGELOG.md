@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.45.0: Warnings that fit you
+**Choose when Clean up reminds you.** Clean up showed an amber dot as soon as junk files passed 500 MB, which on a big drive is nothing to worry about. Settings > Personalization > Clean up reminder now sets the size: 250 MB, 500 MB (as before), 1 GB, 5 GB, or Off. It changes both the dot and the cleanup suggestion on Home, and Export my setup takes it along.
+
+**Secure Boot on the game's page.** Call of Duty, Battlefield 6, Valorant and League of Legends now say right on their page when Secure Boot or TPM 2.0 is off and the game won't start or won't let you play ranked. How to turn it on opens the health check with the steps.
+
 ## 0.44.0: Ready to play
 **Kestrel knows your games.** It now ships with a list of 84 common games and the program each one runs as, so it no longer has to guess.
 - **The right exe:** when a game folder holds several programs, Kestrel picks the game itself instead of a helper or a launcher.

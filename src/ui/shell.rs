@@ -88,7 +88,7 @@ impl App {
         match e {
             Entry::Cleanup(CleanupTab::Junk) => {
                 let bytes: u64 = self.cleaner.items.iter().map(|i| i.found.bytes).sum();
-                (bytes >= 500 << 20).then(|| fmt_bytes(bytes))
+                self.gamemode.config.junk_alert(bytes).then(|| fmt_bytes(bytes))
             }
             Entry::Apps(AppsTab::Updates) => some(self.upgrades.apps.as_ref().map_or(0, Vec::len)),
             Entry::Drivers(DriversTab::Devices) => {
