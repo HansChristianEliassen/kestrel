@@ -270,9 +270,10 @@ pub fn worth_checking(device: &Device) -> bool {
         && !["Processor", "Monitor", "Volume"].iter().any(|c| c.eq_ignore_ascii_case(&device.class))
 }
 
-/// The hardware IDs to search, most specific first: up to two, leaving out the revision and class-code forms that
-/// the Catalog doesn't index (PCI: board-specific, then the chip; USB: with and without the interface).
-pub fn search_ids(device: &Device) -> Vec<String> {
+/// The one hardware ID to search: the plain chip ID, else a board-specific one, leaving out the revision and
+/// class-code forms the Catalog doesn't index. A quoted search for the chip ID also finds entries filed under its
+/// longer board IDs, so searching those too only spends the Catalog's request limit.
+pub fn search_id(device: &Device) -> Option<String> {
     // Windows lists the plain chip ID (PCI\VEN_x&DEV_y) among the compatible IDs, after the hardware IDs.
     let usable: Vec<&String> = device
         .hwids
@@ -283,13 +284,11 @@ pub fn search_ids(device: &Device) -> Vec<String> {
             !u.contains("&REV_") && !u.contains("&CC_") && !u.contains("COMPAT_")
         })
         .collect();
-    let chip = usable.iter().find(|h| !h.to_ascii_uppercase().contains("&SUBSYS_"));
-    let board = usable.iter().find(|h| h.to_ascii_uppercase().contains("&SUBSYS_"));
-    chip.into_iter().chain(board).map(|h| h.to_string()).collect()
+    usable.iter().find(|h| !h.to_ascii_uppercase().contains("&SUBSYS_")).or(usable.first()).map(|h| h.to_string())
 }
 
 /// Newer drivers for one device, newest first: what Windows Update offers for its hardware IDs, and the
-/// Catalog entries for this PC's Windows found by `catalog` (one search per ID, stopping at the first that finds any).
+/// Catalog entries for this PC's Windows found by `catalog` (one search).
 pub fn candidates(
     device: &Device,
     wu: &[super::drivers::DriverUpdate],
@@ -307,21 +306,14 @@ pub fn candidates(
             date: u.date.clone(),
         })
         .collect();
-    // The chip's ID first (it carries the newest drivers); the board-specific one only when that finds nothing,
-    // for makers that publish per-board builds.
-    for id in search_ids(device) {
-        let entries = catalog(&id)?;
-        if entries.is_empty() {
-            continue;
-        }
-        found.extend(entries.into_iter().filter(super::catalog::for_this_pc).map(|e| Candidate {
+    if let Some(id) = search_id(device) {
+        found.extend(catalog(&id)?.into_iter().filter(super::catalog::for_this_pc).map(|e| Candidate {
             source: Source::Catalog(e.id),
             provider: catalog_provider(&e.title),
             title: e.title,
             version: e.version,
             date: e.date,
         }));
-        break;
     }
     found.retain(|c| device.driver.as_ref().is_none_or(|d| is_newer(d, &c.date, &c.version)));
     found.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| cmp_version(&b.version, &a.version)));
@@ -329,11 +321,11 @@ pub fn candidates(
     Ok(found)
 }
 
-/// The gap between two Catalog searches, and the wait before the one retry when it refuses anyway.
-// shortcut: found by trial (it refused after ~10 quick searches, and after ~18 at 1.5 s apart); raise them if
-// scans still stop early.
+/// The gap between two Catalog searches, and the waits before each retry when it refuses anyway.
+// shortcut: found by trial (it refused after ~10 quick searches, after ~18 at 1.5 s apart, and after ~20 at 3 s with
+// a 30 s retry failing too; its page says to wait a few minutes); raise them if scans still stop early.
 const CATALOG_PACE: std::time::Duration = std::time::Duration::from_secs(3);
-const CATALOG_RETRY: std::time::Duration = std::time::Duration::from_secs(30);
+const CATALOG_RETRIES: [std::time::Duration; 2] = [std::time::Duration::from_secs(30), std::time::Duration::from_secs(120)];
 
 /// One device and the newer drivers found for it (empty when it's up to date or wasn't looked up).
 #[derive(Clone, Debug)]
@@ -371,10 +363,14 @@ pub fn scan(done: &std::sync::atomic::AtomicUsize, total: &std::sync::atomic::At
         if let Some(t) = last.get() {
             std::thread::sleep(CATALOG_PACE.saturating_sub(t.elapsed()));
         }
-        let r = super::catalog::search(id).or_else(|_| {
-            std::thread::sleep(CATALOG_RETRY);
-            super::catalog::search(id)
-        });
+        let mut r = super::catalog::search(id);
+        for wait in CATALOG_RETRIES {
+            if r.is_ok() {
+                break;
+            }
+            std::thread::sleep(wait);
+            r = super::catalog::search(id);
+        }
         last.set(Some(std::time::Instant::now()));
         let entries = r?;
         cache.borrow_mut().insert(key, entries.clone());
@@ -617,7 +613,7 @@ mod tests {
         // Every search the scan makes, with how many entries each returned (to spot an empty or throttled reply).
         if std::env::var_os("KESTREL_SCAN_TRACE").is_some() {
             for d in list().into_iter().filter(worth_checking) {
-                for id in search_ids(&d) {
+                if let Some(id) = search_id(&d) {
                     std::thread::sleep(CATALOG_PACE);
                     let r = super::super::catalog::search(&id);
                     eprintln!("  {:<60} {:?}", id, r.as_ref().map(Vec::len));
@@ -713,8 +709,10 @@ mod tests {
             "1",
         );
         assert!(worth_checking(&lan));
-        // The chip first, the board-specific ID as the fallback.
-        assert_eq!(search_ids(&lan), vec!["PCI\\VEN_10EC&DEV_8125", "PCI\\VEN_10EC&DEV_8125&SUBSYS_87D71043"]);
+        assert_eq!(search_id(&lan).as_deref(), Some("PCI\\VEN_10EC&DEV_8125"));
+        // The board-specific ID only when there's no plain chip ID.
+        let board = device("Net", &["PCI\\VEN_10EC&DEV_8125&SUBSYS_87D71043&REV_05", "PCI\\VEN_10EC&DEV_8125&SUBSYS_87D71043"], "", "", "");
+        assert_eq!(search_id(&board).as_deref(), Some("PCI\\VEN_10EC&DEV_8125&SUBSYS_87D71043"));
         // As Windows reports it: the plain chip ID is a compatible ID.
         let mut real = device(
             "Net",
@@ -728,11 +726,11 @@ mod tests {
             "",
         );
         real.compatible = vec!["PCI\\VEN_10EC&DEV_8125&REV_05".into(), "PCI\\VEN_10EC&DEV_8125".into(), "PCI\\VEN_10EC&CC_020000".into()];
-        assert_eq!(search_ids(&real), vec!["PCI\\VEN_10EC&DEV_8125", "PCI\\VEN_10EC&DEV_8125&SUBSYS_87D71043"]);
+        assert_eq!(search_id(&real).as_deref(), Some("PCI\\VEN_10EC&DEV_8125"));
         // USB: the device ID; Windows' class-compatible IDs are left out.
         let mut usb = device("Bluetooth", &["USB\\VID_13D3&PID_3571&REV_0000", "USB\\VID_13D3&PID_3571"], "Realtek", "", "");
         usb.compatible = vec!["USB\\COMPAT_VID_13D3&Class_E0&SubClass_01&Prot_01".into(), "USB\\Class_E0".into()];
-        assert_eq!(search_ids(&usb), vec!["USB\\VID_13D3&PID_3571"]);
+        assert_eq!(search_id(&usb).as_deref(), Some("USB\\VID_13D3&PID_3571"));
         assert!(!worth_checking(&device("System", &["ACPI\\VEN_PNP&DEV_0C02"], "Microsoft", "", "")));
         assert!(!worth_checking(&device("HIDClass", &["HID\\VID_248A&PID_5B2F&MI_01&Col05"], "Microsoft", "", "")));
         assert!(!worth_checking(&device("Display", &["PCI\\VEN_10DE&DEV_1E84"], "NVIDIA", "", "")));
@@ -740,7 +738,7 @@ mod tests {
     }
 
     #[test]
-    fn candidates_keep_only_newer_from_both_ids() {
+    fn candidates_keep_only_newer() {
         let lan = device(
             "Net",
             &["PCI\\VEN_10EC&DEV_8125&SUBSYS_87D71043", "PCI\\VEN_10EC&DEV_8125"],
@@ -751,18 +749,13 @@ mod tests {
         let asked = std::cell::RefCell::new(Vec::new());
         let found = candidates(&lan, &[], |id| {
             asked.borrow_mut().push(id.to_string());
-            Ok(if id.contains("SUBSYS") {
-                // Only an older driver under the board-specific ID, as for this PC's network chip.
-                vec![entry("c", "Realtek Net Driver Update (1125.29.50.202)", "2026-02-01", "1125.29.50.202")]
-            } else {
-                vec![
-                    entry("a", "Realtek Semiconductor Corp. - Net - 1125.40.0.0", "2026-10-01", "1125.40.0.0"),
-                    entry("b", "Realtek Semiconductor Corp. - Net - 1125.20.0.0", "2025-01-01", "1125.20.0.0"),
-                ]
-            })
+            Ok(vec![
+                entry("a", "Realtek Semiconductor Corp. - Net - 1125.40.0.0", "2026-10-01", "1125.40.0.0"),
+                entry("b", "Realtek Semiconductor Corp. - Net - 1125.20.0.0", "2025-01-01", "1125.20.0.0"),
+            ])
         })
         .unwrap();
-        // The chip ID found drivers, so the board-specific one wasn't searched.
+        // One search, for the chip ID.
         assert_eq!(asked.into_inner(), vec!["PCI\\VEN_10EC&DEV_8125"]);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].version.as_str(), found[0].provider.as_str()), ("1125.40.0.0", "Realtek Semiconductor Corp."));

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.45.1: Driver checks that finish
+**Checking for driver updates stopped halfway.** The Microsoft Update Catalog only answers about 20 searches in a short time, then says "Too many search requests" for a few minutes. Kestrel waited 30 seconds, tried once more, and gave up with "didn't answer properly".
+- **Half the searches:** each device is now looked up once, by its chip. The second search, by the exact board model, could never find anything the first one missed.
+- **Waits it out:** if the Catalog still refuses, Kestrel waits 30 seconds and then 2 minutes before it stops. Devices it already checked keep their results.
+
 ## 0.45.0: Warnings that fit you
 **Choose when Clean up reminds you.** Clean up showed an amber dot as soon as junk files passed 500 MB, which on a big drive is nothing to worry about. Settings > Personalization > Clean up reminder now sets the size: 250 MB, 500 MB (as before), 1 GB, 5 GB, or Off. It changes both the dot and the cleanup suggestion on Home, and Export my setup takes it along.
 
